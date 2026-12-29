@@ -1556,6 +1556,81 @@ body {
   color: #211502;
 }
 
+/* ======================== GUIDED BEGINNER CARD ======================== */
+.guide-card {
+  position: absolute;
+  left: 50%;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 76px));
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  background: rgba(24, 32, 38, 0.92);
+  border: 2px solid #2dd496;
+  border-radius: 13px;
+  padding: 9px 13px 10px;
+  color: #f3efe6;
+  box-shadow: 0 10px 28px rgba(10, 18, 26, 0.34);
+  backdrop-filter: blur(6px);
+  z-index: 12;
+}
+
+.guide-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.guide-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: #1ea87a;
+  color: #082319;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.guide-mode-pill {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #a8ecd2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guide-close {
+  appearance: none;
+  margin-left: auto;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #dce4eb;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.guide-close:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.guide-text {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: #ffffff;
+}
+
 /* ======================== BOTTOM CONTROL DECK ======================== */
 .control-deck {
   position: absolute;

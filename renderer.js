@@ -681,8 +681,8 @@
 
       ctx.restore();
 
-      // 12) Delicate falling alpine snow motes across viewport
-      this.drawSnowflakes(ctx, t);
+      // 12) Delicate falling alpine snow motes across viewport (softer & calmer on Level 1)
+      this.drawSnowflakes(ctx, t, !!level.calmConditions);
 
       ctx.restore();
     }
@@ -1850,18 +1850,21 @@
       ctx.restore();
     }
 
-    drawSnowflakes(ctx, t) {
+    drawSnowflakes(ctx, t, calm = false) {
       const { width, height } = this;
+      const spdMult = calm ? 0.38 : 1.0;
+      const limit = calm ? Math.floor(this.snowflakes.length * 0.4) : this.snowflakes.length;
       ctx.save();
-      this.snowflakes.forEach((f) => {
-        const y = ((f.y + t * f.vy) % 1) * height;
-        const x = ((f.x + t * f.vx + Math.sin(t * 0.9 + f.sway) * 0.012) % 1 + 1) % 1 * width;
-        ctx.globalAlpha = f.a;
+      for (let i = 0; i < limit; i++) {
+        const f = this.snowflakes[i];
+        const y = ((f.y + t * f.vy * spdMult) % 1) * height;
+        const x = ((f.x + t * f.vx * spdMult + Math.sin(t * 0.65 + f.sway) * 0.008) % 1 + 1) % 1 * width;
+        ctx.globalAlpha = calm ? f.a * 0.55 : f.a;
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(x, y, f.r, 0, Math.PI * 2);
         ctx.fill();
-      });
+      }
       ctx.restore();
     }
 

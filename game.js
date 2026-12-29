@@ -110,6 +110,12 @@
       this.elMachBeltDirIcon = document.getElementById('machBeltDirIcon');
       this.elMachBeltDirLabel = document.getElementById('machBeltDirLabel');
 
+      // Guided beginner card
+      this.elGuideCard = document.getElementById('guideCard');
+      this.elGuideStepBadge = document.getElementById('guideStepBadge');
+      this.elGuideText = document.getElementById('guideText');
+      this.guideDismissed = false;
+
       this.elLevelBadge = document.getElementById('hudLevelBadge');
       this.elLevelName = document.getElementById('hudLevelName');
       this.elObjective = document.getElementById('hudObjective');
@@ -397,6 +403,12 @@
         this.sound.unlock();
         this.toggleAllBeltDirections();
       });
+      document.getElementById('btnCloseGuide').addEventListener('click', () => {
+        this.sound.unlock();
+        this.sound.playClick();
+        this.guideDismissed = true;
+        this.elGuideCard.classList.add('hidden');
+      });
 
       // Tactile bottom button bindings (multi-touch ready)
       document.querySelectorAll('[data-control]').forEach((btn) => {
@@ -651,6 +663,7 @@
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
       this.elMachBar.classList.add('hidden');
+      if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
       this.elDeck.classList.add('hidden');
       this.elAtmosphere.classList.add('hidden');
       this.elExitOverlay.classList.remove('hidden');
@@ -816,7 +829,7 @@
         btn.innerHTML = `
           <span class="tile-num">${lv.code}</span>
           <span class="tile-name">${lv.shortName}</span>
-          <span class="tile-meta">${unlocked ? (best !== null ? `BEST ${best.toFixed(1)}s` : `PAR ${lv.parTime}s`) : 'LOCKED'}</span>
+          <span class="tile-meta">${unlocked ? (best !== null ? `BEST ${best.toFixed(1)}s` : lv.unlimitedTime ? '∞ TIME' : `PAR ${lv.parTime}s`) : 'LOCKED'}</span>
           <span class="tile-stars">${unlocked ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '🔒'}</span>
         `;
         btn.addEventListener('click', () => {
@@ -950,7 +963,7 @@
       const st = this.state;
       if (!st || st.ores.length >= 42) return;
 
-      const palette = [
+      const fullPalette = [
         // Real relative specific gravity rho (g/cm³) drives Δρ = ρ_ore - ρ_fluid and Fc!
         { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0, rho: 4.20, targetRing: 0, tag: 'Fe' },
         { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4, rho: 6.30, targetRing: 1, tag: 'Cu' },
@@ -960,7 +973,13 @@
       ];
       const RING_RADII = [354, 366, 378];
       const r = Math.random();
-      const spec = r < 0.28 ? palette[0] : r < 0.52 ? palette[1] : r < 0.70 ? palette[2] : r < 0.86 ? palette[3] : palette[4];
+      let spec;
+      if (st.level.simpleOres) {
+        // Level 1 beginner mix: just 2 unmistakably contrasting ores (light Quartz vs heavy Gold)
+        spec = r < 0.52 ? fullPalette[4] : fullPalette[2];
+      } else {
+        spec = r < 0.28 ? fullPalette[0] : r < 0.52 ? fullPalette[1] : r < 0.70 ? fullPalette[2] : r < 0.86 ? fullPalette[3] : fullPalette[4];
+      }
 
       const stages = ['lowerIn', 'upperIn', 'ring', 'upperOut', 'lowerOut'];
       let stage = 'lowerIn';
@@ -1189,7 +1208,8 @@
       });
 
       // Automatic spawning only when lowerIn belt is running forward & intake isn't jammed
-      const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
+      const baseSpawn = st.level.simpleOres ? 1.15 : 0.68;
+      const spawnInterval = clamp(baseSpawn - st.drumDensity * 0.36, 0.26, 1.25);
       this.oreSpawnAccum += dt;
       if (this.oreSpawnAccum >= spawnInterval && st.beltDirs.lowerIn > 0 && !st.beltBlocked.lowerIn) {
         this.oreSpawnAccum = 0;
@@ -1543,12 +1563,26 @@
       this.elAtmosphere.classList.add('hidden');
       this.elHud.classList.remove('hidden');
       this.elMachBar.classList.remove('hidden');
+      this.guideDismissed = false;
       this.wheelWinchImpulse = 0;
       this.initStateForLevel(idx, false);
       this.mode = 'playing';
       this.applyTouchDeckVisibility();
       this.syncAudioUI();
+      this.updateGuideCard();
       this.showBanner(this.state.level.banner, '', 3.1);
+    }
+
+    updateGuideCard() {
+      if (!this.elGuideCard) return;
+      const st = this.state;
+      const obj = st?.objectives?.[st.objectiveIndex];
+      const shouldShow = this.mode === 'playing' && !this.guideDismissed && obj && typeof obj.hint === 'string';
+      this.elGuideCard.classList.toggle('hidden', !shouldShow);
+      if (shouldShow) {
+        this.elGuideStepBadge.textContent = `GUIDE ${st.objectiveIndex + 1} / ${st.objectives.length}`;
+        this.elGuideText.textContent = obj.hint;
+      }
     }
 
     showTitle() {
@@ -1558,6 +1592,7 @@
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
       this.elMachBar.classList.add('hidden');
+      if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
       this.elDeck.classList.add('hidden');
       this.elBanner.classList.add('hidden');
       this.elAtmosphere.classList.remove('hidden');
@@ -1588,8 +1623,13 @@
       const st = this.state;
       const lv = st.level;
       let stars = 1;
-      if (st.elapsed <= lv.parTime) stars = 2;
-      if (st.elapsed <= lv.maxTime3Star && st.hull === lv.hull) stars = 3;
+      if (lv.unlimitedTime) {
+        // Unlimited time beginner mode: always 2★ minimum, 3★ for zero hull hits!
+        stars = st.hull === lv.hull ? 3 : 2;
+      } else {
+        if (st.elapsed <= lv.parTime) stars = 2;
+        if (st.elapsed <= lv.maxTime3Star && st.hull === lv.hull) stars = 3;
+      }
 
       const idx = this.selectedLevelIdx;
       this.progress.stars[idx] = Math.max(this.progress.stars[idx] || 0, stars);
@@ -1612,12 +1652,18 @@
       this.elStatHull.textContent = `${st.hull}/${lv.hull}`;
 
       if (stars === 3) {
-        this.elCompleteNote.textContent = 'Flawless engineering run — full 3-star rating!';
+        this.elCompleteNote.textContent = lv.unlimitedTime
+          ? 'Calm training complete — ready for Level 2!'
+          : 'Flawless engineering run — full 3-star rating!';
       } else if (stars === 2) {
-        this.elCompleteNote.textContent = `3★ goal: under ${lv.maxTime3Star}s with zero hull damage.`;
+        this.elCompleteNote.textContent = lv.unlimitedTime
+          ? 'Great job! Zero hull hits earns all 3★.'
+          : `3★ goal: under ${lv.maxTime3Star}s with zero hull damage.`;
       } else {
         this.elCompleteNote.textContent = `2★ goal: finish under ${lv.parTime}s.`;
       }
+
+      if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
 
       this.elBtnNextLevel.textContent = isFinal ? 'FINISH & MENU' : 'NEXT LEVEL';
       this.elCompleteOverlay.classList.remove('hidden');
@@ -2048,6 +2094,7 @@
         this.completeLevel();
       } else {
         const nextObj = st.objectives[st.objectiveIndex];
+        this.updateGuideCard();
         if (nextObj.type === 'dock') {
           this.showBanner('BRAKE INTO DOCKING BAY (<0.95G)', 'ok', 3.0);
         } else if (nextObj.type === 'hold') {
@@ -2088,7 +2135,7 @@
       this.elLevelBadge.textContent = lv.code;
       this.elLevelName.textContent = lv.name;
       this.elObjective.textContent = `${Math.min(st.objectiveIndex, st.objectives.length)} / ${st.objectives.length}`;
-      this.elTimer.textContent = `${st.elapsed.toFixed(1)}s`;
+      this.elTimer.textContent = lv.unlimitedTime ? '∞ NO LIMIT' : `${st.elapsed.toFixed(1)}s`;
 
       this.elGForce.innerHTML = `${st.gForce.toFixed(1)}<small>G</small>`;
       this.elGForce.className = 'telemetry-val' + (st.tensionRatio > 0.9 ? ' danger' : st.tensionRatio > 0.72 ? ' warn' : '');
