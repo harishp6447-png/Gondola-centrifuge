@@ -1426,6 +1426,18 @@ body {
   border-color: rgba(0, 0, 0, 0.25);
 }
 
+.mach-belt-btn {
+  background: #2f5c78;
+  color: #eef6fb;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.mach-belt-btn.rev {
+  background: #a84a20;
+  color: #fff4e8;
+  border-color: rgba(255, 202, 130, 0.45);
+}
+
 .mach-action-btn:active {
   transform: translateY(1px);
 }

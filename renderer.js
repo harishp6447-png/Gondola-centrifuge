@@ -910,14 +910,17 @@
     }
 
     drawOreStationsAndConveyors(ctx, state, t) {
-      const beltSpeed = 68;
-
-      // Helper: inclined industrial conveyor belt with moving cleats & traveling ore rocks
-      const drawConveyor = (x1, y1, x2, y2, oreColorA, oreColorB, dirSign = 1) => {
+      // Helper: articulated industrial conveyor belt with smooth directional cleats, bumper gates & collision status
+      const drawConveyor = (name, x1, y1, x2, y2) => {
         const dx = x2 - x1;
         const dy = y2 - y1;
         const len = Math.hypot(dx, dy);
         const ang = Math.atan2(dy, dx);
+        const dirSign = state.beltDirs?.[name] ?? 1;
+        const offset = state.beltOffsets?.[name] ?? (((t * 68 * dirSign) % 18 + 18) % 18);
+        const rollerAng = state.beltRollerAngles?.[name] ?? (t * 3.8 * dirSign);
+        const isHovered = state.hoverBelt === name;
+        const isBlocked = !!state.beltBlocked?.[name];
 
         // Support steel A-frames reaching down into the mountain ledge
         [0.24, 0.55, 0.82].forEach((u) => {
@@ -943,10 +946,10 @@
         ctx.fillStyle = 'rgba(14, 22, 30, 0.3)';
         ctx.fillRect(0, -10 + 7, len, 22);
 
-        // Steel frame rails
+        // Steel frame rails (highlight on hover / reverse / jam)
         ctx.fillStyle = '#36434f';
-        ctx.strokeStyle = '#182028';
-        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = isBlocked ? '#ff5a4a' : isHovered ? '#f2c45a' : dirSign < 0 ? '#e68a3d' : '#182028';
+        ctx.lineWidth = isHovered || isBlocked ? 3 : 2.4;
         ctx.fillRect(0, -13, len, 26);
         ctx.strokeRect(0, -13, len, 26);
 
@@ -954,32 +957,39 @@
         ctx.fillStyle = '#1f252b';
         ctx.fillRect(4, -9, len - 8, 18);
 
-        // Animated belt cleats
+        // Animated directional chevron belt cleats
         ctx.save();
         ctx.beginPath();
         ctx.rect(4, -9, len - 8, 18);
         ctx.clip();
         const spacing = 18;
-        const offset = ((t * beltSpeed * dirSign) % spacing + spacing) % spacing;
-        ctx.strokeStyle = '#485460';
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = dirSign > 0 ? '#4d6070' : '#8f5d38';
+        ctx.lineWidth = 2.6;
         for (let bx = -spacing + offset; bx < len + spacing; bx += spacing) {
           ctx.beginPath();
           ctx.moveTo(bx, -8);
-          ctx.lineTo(bx + (dirSign > 0 ? 4 : -4), 0);
+          ctx.lineTo(bx + (dirSign > 0 ? 5 : -5), 0);
           ctx.lineTo(bx, 8);
           ctx.stroke();
         }
         ctx.restore();
 
-        // End spinning brass idler rollers
+        // Station gate / end bumper indicator bars (turns amber/red when blocked or idle intake)
+        const gateClosedEnd = (name === 'upperIn' && state.centrifugeActive === false) || (isBlocked && dirSign > 0);
+        const gateClosedStart = isBlocked && dirSign < 0;
+        ctx.fillStyle = gateClosedStart ? '#ff5a4a' : '#2dd496';
+        ctx.fillRect(1, -11, 3.5, 22);
+        ctx.fillStyle = gateClosedEnd ? '#ff5a4a' : '#2dd496';
+        ctx.fillRect(len - 4.5, -11, 3.5, 22);
+
+        // End spinning brass idler rollers synced with true belt velocity & direction
         [6, len - 6].forEach((rx) => {
           ctx.save();
           ctx.translate(rx, 0);
-          ctx.rotate(t * 3.8 * dirSign);
+          ctx.rotate(rollerAng);
           ctx.beginPath();
           ctx.arc(0, 0, 8, 0, Math.PI * 2);
-          ctx.fillStyle = '#d4a23c';
+          ctx.fillStyle = dirSign < 0 ? '#e89d42' : '#d4a23c';
           ctx.fill();
           ctx.strokeStyle = '#1a1f24';
           ctx.lineWidth = 1.8;
@@ -993,25 +1003,37 @@
           ctx.restore();
         });
 
+        // Subtle live direction badge when hovered, reversed, or blocked
+        if (isHovered || dirSign < 0 || isBlocked) {
+          ctx.save();
+          ctx.translate(len * 0.5, -24);
+          ctx.rotate(-ang); // keep label upright
+          ctx.fillStyle = 'rgba(20, 26, 32, 0.9)';
+          ctx.beginPath();
+          ctx.roundRect(-28, -9, 56, 18, 5);
+          ctx.fill();
+          ctx.strokeStyle = isBlocked ? '#ff5a4a' : dirSign < 0 ? '#ffb86c' : '#6cf0bf';
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+          ctx.font = '800 9px "JetBrains Mono", monospace';
+          ctx.fillStyle = isBlocked ? '#ff8f80' : dirSign < 0 ? '#ffb86c' : '#6cf0bf';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isBlocked ? 'HOLD' : dirSign > 0 ? 'FWD ▸' : '◂ REV', 0, 0.5);
+          ctx.restore();
+        }
+
         ctx.restore();
       };
 
-      // ---- 1) INFEED CONVEYOR (West Crusher Station -> Rotary Deck) ----
-      const inSpeed = 0.4 + (state.drumDensity ?? 0.55) * 1.4;
-      const inColorA = state.drumDensity > 0.72 ? '#8f7254' : '#69747e';
-      const inColorB = state.drumDensity > 0.45 ? '#c77a38' : '#7b8792';
-      drawConveyor(-555, 68, -386, 12, inColorA, inColorB, 1 * inSpeed);
-      // Lower secondary feeder belt
-      drawConveyor(-690, 152, -525, 118, '#5f6973', '#8c5634', 0.85 * inSpeed);
+      // ---- 1) INFEED CONVEYORS (West Feeder -> Crusher 01 -> Centrifuge Intake) ----
+      drawConveyor('upperIn', -555, 68, -386, 12);
+      drawConveyor('lowerIn', -690, 152, -525, 118);
 
-      // ---- 2) OUTFEED CONVEYOR (Rotary Deck -> East Separator Tower) ----
-      const sepMode = state.sepMode ?? 1; // 0: RAW, 1: AUTO, 2: PURE
-      const outColorA = sepMode === 2 ? '#f4c542' : sepMode === 1 ? '#d9982e' : '#73808c';
-      const outColorB = sepMode === 2 ? '#ffdf78' : sepMode === 1 ? '#6f8599' : '#58626b';
-      const outSpeed = (state.centrifugeActive === false ? 0.32 : 1.0) * (0.65 + (state.sepTrim ?? 0.65) * 0.8);
-      drawConveyor(386, -12, 558, 56, outColorA, outColorB, outSpeed);
-      // Lower tramway loading belt
-      drawConveyor(525, 118, 695, 165, outColorA, outColorB, outSpeed * 0.9);
+      // ---- 2) OUTFEED CONVEYORS (East Collector -> Ore Mill 02 -> Loading Dock) ----
+      const sepMode = state.sepMode ?? 1;
+      drawConveyor('upperOut', 386, -12, 558, 56);
+      drawConveyor('lowerOut', 525, 118, 695, 165);
 
       // ---- 2b) Live Entity-Based Colored Mixed Ores Traveling Along Belts ----
       this.drawBeltOres(ctx, state);
@@ -1514,6 +1536,16 @@
         if (o.stage === 'ring') continue; // drawn cleanly atop the outer collector ring
         const p = this.getOreWorldPos(o);
         const glint = o.refined && (o.type === 'gold' || o.type === 'cobalt');
+        // Crisp collision flash halo when ore bumps another ore or closed station gate
+        if (o.hitFlash > 0) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, o.size + 4.5, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(255, 224, 128, ${Math.min(1, o.hitFlash * 4)})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
         this.drawOreCrystal(ctx, p.x, p.y, o.size, o.rot, o.color, o.hi, glint);
       }
     }

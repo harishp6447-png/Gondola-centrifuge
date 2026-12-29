@@ -105,6 +105,9 @@
       this.elCntRing1 = document.getElementById('cntRing1');
       this.elCntRing2 = document.getElementById('cntRing2');
       this.elMachAlignBadge = document.getElementById('machAlignBadge');
+      this.elMachToggleBeltDir = document.getElementById('machToggleBeltDir');
+      this.elMachBeltDirIcon = document.getElementById('machBeltDirIcon');
+      this.elMachBeltDirLabel = document.getElementById('machBeltDirLabel');
 
       this.elLevelBadge = document.getElementById('hudLevelBadge');
       this.elLevelName = document.getElementById('hudLevelName');
@@ -223,6 +226,7 @@
           if (k === 'Digit3' && this.mode === 'playing') this.selectMachine('separator');
           if (k === 'KeyC' && this.mode === 'playing') this.toggleCentrifugePower();
           if (k === 'KeyF' && this.mode === 'playing') this.cycleSeparationMode();
+          if (k === 'KeyV' && this.mode === 'playing') this.toggleAllBeltDirections();
           if (k === 'KeyM') this.toggleSound();
           if (k === 'KeyN') this.toggleMusic();
           if (k === 'KeyP' && (this.mode === 'playing' || this.mode === 'paused') && !this.activeSubModal) {
@@ -313,16 +317,28 @@
         }
 
         const hit = this.hitTestMachine(w.x, w.y);
+        const beltHit = hit ? null : this.hitTestBelt(w.x, w.y);
         this.hoverMachine = hit;
         this.state.hoverMachine = hit;
-        this.canvas.style.cursor = hit === 'drum' || hit === 'separator' ? 'grab' : hit === 'centrifuge' ? 'pointer' : 'crosshair';
+        this.state.hoverBelt = beltHit;
+        this.canvas.style.cursor =
+          hit === 'drum' || hit === 'separator' ? 'grab' :
+          hit === 'centrifuge' || beltHit ? 'pointer' :
+          'crosshair';
       });
 
       this.canvas.addEventListener('pointerdown', (e) => {
         if (this.mode !== 'playing' || !this.state || e.button !== 0) return;
         const w = this.renderer.screenToWorld(e.clientX, e.clientY);
         const hit = this.hitTestMachine(w.x, w.y);
-        if (!hit) return;
+        if (!hit) {
+          const beltHit = this.hitTestBelt(w.x, w.y);
+          if (beltHit) {
+            this.sound.unlock();
+            this.toggleSingleBeltDirection(beltHit);
+          }
+          return;
+        }
 
         this.sound.unlock();
         if (hit === 'drum') {
@@ -375,6 +391,10 @@
       this.elMachCycleSep.addEventListener('click', () => {
         this.sound.unlock();
         this.cycleSeparationMode();
+      });
+      this.elMachToggleBeltDir.addEventListener('click', () => {
+        this.sound.unlock();
+        this.toggleAllBeltDirections();
       });
 
       // Tactile bottom button bindings (multi-touch ready)
@@ -901,7 +921,14 @@
         oreCounts: { iron: 0, copper: 0, gold: 0, cobalt: 0, quartz: 0 },
         ringCounts: [0, 0, 0],
         sortedCorrect: 0,
-        sortedTotal: 0
+        sortedTotal: 0,
+        // Directional conveyor belt network + collision tracking
+        beltDirs: { lowerIn: 1, upperIn: 1, upperOut: 1, lowerOut: 1 },
+        beltOffsets: { lowerIn: 0, upperIn: 0, upperOut: 0, lowerOut: 0 },
+        beltRollerAngles: { lowerIn: 0, upperIn: 0, upperOut: 0, lowerOut: 0 },
+        beltBlocked: { lowerIn: false, upperIn: false, upperOut: false, lowerOut: false },
+        hoverBelt: null,
+        oreCollisions: 0
       };
 
       // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
@@ -950,6 +977,10 @@
         deltaRho: Math.max(0, spec.rho - st.rhoFluid),
         fc: 0,
         vr: 0,
+        velU: 0,
+        velLane: 0,
+        hitFlash: 0,
+        sparkCooldown: 0,
         targetRing: spec.targetRing,
         currentRing: 0,
         ringRadius: preseed && stage === 'ring' ? RING_RADII[spec.targetRing] : 354,
@@ -966,6 +997,151 @@
       });
     }
 
+    getBeltDefs() {
+      return {
+        lowerIn: { x1: -690, y1: 152, x2: -525, y2: 118, len: 168.5 },
+        upperIn: { x1: -555, y1: 68, x2: -386, y2: 12, len: 178.0 },
+        upperOut: { x1: 386, y1: -12, x2: 558, y2: 56, len: 185.0 },
+        lowerOut: { x1: 525, y1: 118, x2: 695, y2: 165, len: 176.4 }
+      };
+    }
+
+    hitTestBelt(wx, wy) {
+      const defs = this.getBeltDefs();
+      const names = ['lowerIn', 'upperIn', 'upperOut', 'lowerOut'];
+      for (const name of names) {
+        const b = defs[name];
+        if (distPointToSegment(wx, wy, b.x1, b.y1, b.x2, b.y2) <= 20) {
+          return name;
+        }
+      }
+      return null;
+    }
+
+    toggleAllBeltDirections() {
+      const st = this.state;
+      if (!st) return;
+      const anyFwd = Object.values(st.beltDirs).some((d) => d > 0);
+      const nextDir = anyFwd ? -1 : 1;
+      Object.keys(st.beltDirs).forEach((k) => { st.beltDirs[k] = nextDir; });
+      this.sound.playClick();
+      this.showBanner(nextDir > 0 ? 'CONVEYORS: FORWARD ▸▸' : 'CONVEYORS: REVERSE ◂◂', nextDir > 0 ? 'ok' : '', 1.6);
+      this.syncMachineryUI();
+    }
+
+    toggleSingleBeltDirection(beltName) {
+      const st = this.state;
+      if (!st || !(beltName in st.beltDirs)) return;
+      st.beltDirs[beltName] *= -1;
+      const dir = st.beltDirs[beltName];
+      const defs = this.getBeltDefs();
+      const b = defs[beltName];
+      const mx = (b.x1 + b.x2) * 0.5;
+      const my = (b.y1 + b.y2) * 0.5;
+      this.sound.playLockTick(dir > 0 ? 0.8 : 0.25);
+      this.addCallout(mx, my - 22, dir > 0 ? 'FWD ▸' : '◂ REV', dir > 0 ? '#6cf0bf' : '#ffb86c');
+      this.syncMachineryUI();
+    }
+
+    beltCoordsToWorld(beltName, u, lane) {
+      const defs = this.getBeltDefs();
+      const b = defs[beltName];
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      return {
+        x: b.x1 + dx * u + (-dy / len) * lane,
+        y: b.y1 + dy * u + (dx / len) * lane
+      };
+    }
+
+    resolveBeltCollisions(st, dt, isAttract) {
+      const defs = this.getBeltDefs();
+      const beltNames = ['lowerIn', 'upperIn', 'upperOut', 'lowerOut'];
+
+      // Reset blocked flags; re-evaluate from bumper contacts below
+      beltNames.forEach((n) => { st.beltBlocked[n] = false; });
+
+      for (const name of beltNames) {
+        const b = defs[name];
+        const dx = b.x2 - b.x1;
+        const dy = b.y2 - b.y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const tx = dx / len;
+        const ty = dy / len;
+        const nx = -ty;
+        const ny = tx;
+
+        const group = [];
+        for (let i = 0; i < st.ores.length; i++) {
+          if (st.ores[i].stage === name) group.push(st.ores[i]);
+        }
+
+        // Pairwise ore-to-ore collision detection & elastic-damped separation
+        for (let i = 0; i < group.length; i++) {
+          const a = group[i];
+          const ax = b.x1 + dx * a.u + nx * a.lane;
+          const ay = b.y1 + dy * a.u + ny * a.lane;
+
+          for (let j = i + 1; j < group.length; j++) {
+            const c = group[j];
+            const cx = b.x1 + dx * c.u + nx * c.lane;
+            const cy = b.y1 + dy * c.u + ny * c.lane;
+
+            const rx = cx - ax;
+            const ry = cy - ay;
+            const dist = Math.hypot(rx, ry);
+            const minDist = a.size + c.size + 1.4;
+
+            if (dist < minDist) {
+              const overlap = minDist - Math.max(0.001, dist);
+              const px = dist > 0.001 ? rx / dist : tx;
+              const py = dist > 0.001 ? ry / dist : ty;
+
+              // Project separation vector onto belt tangent (u) and lateral (lane)
+              const sepT = (px * tx + py * ty) * overlap * 0.55;
+              const sepN = (px * nx + py * ny) * overlap * 0.55;
+
+              a.u = clamp(a.u - sepT / len, 0.04, 0.96);
+              c.u = clamp(c.u + sepT / len, 0.04, 0.96);
+              a.lane = clamp(a.lane - sepN, -5.8, 5.8);
+              c.lane = clamp(c.lane + sepN, -5.8, 5.8);
+
+              // Relative velocity exchange along belt axis
+              const dvU = c.velU - a.velU;
+              const impact = Math.abs(dvU);
+              if (impact > 0.03) {
+                const imp = (dvU * 0.55);
+                a.velU += imp;
+                c.velU -= imp;
+              }
+              a.velLane -= (px * nx + py * ny) * 9;
+              c.velLane += (px * nx + py * ny) * 9;
+
+              // Visual feedback: brief flash & sparks
+              if (a.sparkCooldown <= 0 || c.sparkCooldown <= 0) {
+                a.hitFlash = 0.24;
+                c.hitFlash = 0.24;
+                a.sparkCooldown = 0.35;
+                c.sparkCooldown = 0.35;
+                st.oreCollisions += 1;
+                if (!isAttract) {
+                  this.spawnParticles((ax + cx) * 0.5, (ay + cy) * 0.5, 2, '#ffe59c', 44, 1.8, 0.22);
+                }
+              }
+            }
+          }
+        }
+
+        // Flag belt as visibly backed-up if ores are queued tightly against either gate
+        if (group.length >= 2) {
+          const nearEnd = group.some((o) => o.u >= 0.93) && st.beltDirs[name] > 0;
+          const nearStart = group.some((o) => o.u <= 0.07) && st.beltDirs[name] < 0;
+          if (nearEnd || nearStart) st.beltBlocked[name] = true;
+        }
+      }
+    }
+
     updateOres(st, dt, isAttract = false) {
       const RING_RADII = [354, 366, 378];
 
@@ -978,47 +1154,133 @@
 
       // Density Drum controls fluid medium specific gravity rho_fluid (1.5 .. 5.2 g/cm³)
       st.rhoFluid = 1.5 + st.drumDensity * 3.7;
-      // Separator trim physically pivots the 3-bay East collector manifold (-0.14 .. +0.14 rad)
       st.collectorOffset = (st.sepTrim - 0.6) * 0.34;
       const collectorAligned = Math.abs(st.collectorOffset) <= 0.085;
 
-      // Effective rotation speed omega (idle coasts gently at minimal speed)
       const omegaEff = st.centrifugeActive ? Math.max(0.25, Math.abs(st.omega)) : 0.25;
       const modeMagAssist = st.sepMode === 2 ? 1.16 : st.sepMode === 1 ? 1.0 : 0.72;
       st.spinForce = clamp((omegaEff / 3.0) * 0.7 + st.drumDensity * 0.5, 0.08, 1.45);
-
-      // Automatic spawning rate scales with Density Drum RPM
-      const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
-      this.oreSpawnAccum += dt;
-      if (this.oreSpawnAccum >= spawnInterval) {
-        this.oreSpawnAccum = 0;
-        this.spawnMixedOre(false, 0);
-      }
 
       const inSpd = 0.28 + st.drumDensity * 0.38;
       const ringSpd = st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14;
       const outSpd = 0.26 + st.sepTrim * 0.32;
 
+      const beltSpeeds = {
+        lowerIn: inSpd * 0.88,
+        upperIn: inSpd,
+        upperOut: outSpd,
+        lowerOut: outSpd * 0.9
+      };
+
+      // Smoothly integrate belt cleats & roller rotation using per-belt direction
+      Object.keys(beltSpeeds).forEach((name) => {
+        const dir = st.beltDirs[name] ?? 1;
+        const pxSpeed = beltSpeeds[name] * 172 * dir;
+        st.beltOffsets[name] = ((st.beltOffsets[name] + pxSpeed * dt) % 18 + 18) % 18;
+        st.beltRollerAngles[name] += beltSpeeds[name] * 10.5 * dir * dt;
+      });
+
+      // Automatic spawning only when lowerIn belt is running forward & intake isn't jammed
+      const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
+      this.oreSpawnAccum += dt;
+      if (this.oreSpawnAccum >= spawnInterval && st.beltDirs.lowerIn > 0 && !st.beltBlocked.lowerIn) {
+        this.oreSpawnAccum = 0;
+        this.spawnMixedOre(false, 0);
+      }
+
+      const bumpGate = (beltName, o, atEnd) => {
+        o.u = atEnd ? 0.955 : 0.045;
+        o.velU *= -0.35;
+        st.beltBlocked[beltName] = true;
+        if (o.sparkCooldown <= 0) {
+          o.hitFlash = 0.22;
+          o.sparkCooldown = 0.45;
+          if (!isAttract) {
+            const p = this.beltCoordsToWorld(beltName, o.u, o.lane);
+            this.spawnParticles(p.x, p.y, 2, '#ffb86c', 36, 1.7, 0.2);
+          }
+        }
+      };
+
       for (let i = st.ores.length - 1; i >= 0; i--) {
         const o = st.ores[i];
         o.rot += o.rotSpd * dt;
+        if (o.hitFlash > 0) o.hitFlash = Math.max(0, o.hitFlash - dt);
+        if (o.sparkCooldown > 0) o.sparkCooldown = Math.max(0, o.sparkCooldown - dt);
 
-        if (o.stage === 'lowerIn') {
-          o.u += inSpd * dt;
-          if (o.u >= 1) {
-            o.stage = 'upperIn';
-            o.u = 0;
-            o.lane = (Math.random() - 0.5) * 9;
-          }
-        } else if (o.stage === 'upperIn') {
-          o.u += inSpd * 0.92 * dt;
-          if (o.u >= 1) {
-            o.stage = 'ring';
-            o.u = 0;
-            o.ringAngle = Math.PI;
-            o.ringRadius = 354;
-            o.vr = 0;
-            o.currentRing = 0;
+        if (o.stage === 'lowerIn' || o.stage === 'upperIn' || o.stage === 'upperOut' || o.stage === 'lowerOut') {
+          const dir = st.beltDirs[o.stage] ?? 1;
+          const targetVelU = beltSpeeds[o.stage] * dir;
+          o.velU += (targetVelU - o.velU) * Math.min(1, dt * 8.5);
+          o.u += o.velU * dt;
+          o.lane = clamp(o.lane + o.velLane * dt, -5.8, 5.8);
+          o.velLane *= Math.pow(0.08, dt);
+
+          // Station boundary transfers & bumper gate collisions
+          if (o.stage === 'lowerIn') {
+            if (o.u >= 1) {
+              if (st.beltDirs.upperIn > 0 && !st.beltBlocked.upperIn) {
+                o.stage = 'upperIn';
+                o.u = 0.05;
+                o.velU = beltSpeeds.upperIn * 0.8;
+              } else {
+                bumpGate('lowerIn', o, true);
+              }
+            } else if (o.u <= 0.03) {
+              bumpGate('lowerIn', o, false);
+            }
+          } else if (o.stage === 'upperIn') {
+            if (o.u >= 1) {
+              if (st.centrifugeActive) {
+                o.stage = 'ring';
+                o.u = 0;
+                o.ringAngle = Math.PI;
+                o.ringRadius = 354;
+                o.vr = 0;
+                o.currentRing = 0;
+              } else {
+                // Closed intake gate while centrifuge is IDLE!
+                bumpGate('upperIn', o, true);
+              }
+            } else if (o.u <= 0.03) {
+              if (st.beltDirs.lowerIn < 0) {
+                o.stage = 'lowerIn';
+                o.u = 0.94;
+                o.velU = -beltSpeeds.lowerIn * 0.8;
+              } else {
+                bumpGate('upperIn', o, false);
+              }
+            }
+          } else if (o.stage === 'upperOut') {
+            if (o.u >= 1) {
+              if (st.beltDirs.lowerOut > 0 && !st.beltBlocked.lowerOut) {
+                o.stage = 'lowerOut';
+                o.u = 0.05;
+                o.refined = o.sorted;
+                o.velU = beltSpeeds.lowerOut * 0.8;
+              } else {
+                bumpGate('upperOut', o, true);
+              }
+            } else if (o.u <= 0.03) {
+              bumpGate('upperOut', o, false);
+            }
+          } else if (o.stage === 'lowerOut') {
+            if (o.u >= 1) {
+              if (!isAttract) {
+                const matchBoost = o.sorted ? 1.3 : 0.55;
+                st.oreTons += o.value * 0.14 * matchBoost;
+                if (st.oreCounts[o.type] !== undefined) st.oreCounts[o.type] += 1;
+              }
+              st.ores.splice(i, 1);
+            } else if (o.u <= 0.03) {
+              if (st.beltDirs.upperOut < 0) {
+                o.stage = 'upperOut';
+                o.u = 0.94;
+                o.velU = -beltSpeeds.upperOut * 0.8;
+              } else {
+                bumpGate('lowerOut', o, false);
+              }
+            }
           }
         } else if (o.stage === 'ring') {
           o.ringAngle += ringSpd * dt;
@@ -1031,20 +1293,15 @@
           const fc = netDensity * omegaEff * omegaEff * (o.ringRadius / 366) * 0.042 * magBoost;
           o.fc = fc;
 
-          // Equilibrium radial displacement driven by Fc minus viscous buoyancy restoring force
           const sepRatio = clamp((fc - 0.16) / 1.08, 0, 1);
           const destR = 354 + sepRatio * 24;
           o.destRadius = destR;
 
-          // Stokes-damped radial integration
           const dragK = 3.2 + st.drumDensity * 1.4;
           o.vr += ((destR - o.ringRadius) * 14 - o.vr * dragK) * dt;
           o.ringRadius = clamp(o.ringRadius + o.vr * dt, 354, 378);
-
-          // Determine live collector ring index
           o.currentRing = o.ringRadius < 360 ? 0 : o.ringRadius < 372 ? 1 : 2;
 
-          // Discharge into East 3-bay collector manifold!
           if (o.u >= 1) {
             const radialMatch = o.currentRing === o.targetRing;
             const perfect = radialMatch && collectorAligned;
@@ -1075,31 +1332,23 @@
                 }
               }
             }
-            o.stage = 'upperOut';
-            o.u = 0;
-            o.sorted = perfect;
-            o.lane = (Math.random() - 0.5) * 9;
-          }
-        } else if (o.stage === 'upperOut') {
-          o.u += outSpd * dt;
-          if (o.u >= 1) {
-            o.stage = 'lowerOut';
-            o.u = 0;
-            o.refined = o.sorted;
-            o.lane = (Math.random() - 0.5) * 8;
-          }
-        } else if (o.stage === 'lowerOut') {
-          o.u += outSpd * 0.88 * dt;
-          if (o.u >= 1) {
-            if (!isAttract) {
-              const matchBoost = o.sorted ? 1.3 : 0.55;
-              st.oreTons += o.value * 0.14 * matchBoost;
-              if (st.oreCounts[o.type] !== undefined) st.oreCounts[o.type] += 1;
+            // If East outfeed belt is reversed, hold ore at discharge instead of ejecting into collision
+            if (st.beltDirs.upperOut > 0 && !st.beltBlocked.upperOut) {
+              o.stage = 'upperOut';
+              o.u = 0.04;
+              o.velU = beltSpeeds.upperOut * 0.85;
+              o.sorted = perfect;
+              o.lane = (Math.random() - 0.5) * 9;
+            } else {
+              o.u = 0.08;
+              o.ringAngle += 0.2;
             }
-            st.ores.splice(i, 1);
           }
         }
       }
+
+      // Run pairwise ore-to-ore & bumper collision pass on all conveyor belts
+      this.resolveBeltCollisions(st, dt, isAttract);
     }
 
     hitTestMachine(wx, wy) {
@@ -1195,6 +1444,13 @@
         const aligned = Math.abs(st.collectorOffset || 0) <= 0.085;
         this.elMachAlignBadge.textContent = aligned ? 'ALIGN' : 'SHIFT';
         this.elMachAlignBadge.className = 'align-badge ' + (aligned ? 'ok' : 'warn');
+      }
+      if (this.elMachToggleBeltDir && st.beltDirs) {
+        const fwdCount = Object.values(st.beltDirs).filter((d) => d > 0).length;
+        const isRev = fwdCount < 2;
+        this.elMachToggleBeltDir.classList.toggle('rev', isRev);
+        this.elMachBeltDirIcon.textContent = fwdCount === 4 ? '▸▸' : fwdCount === 0 ? '◂◂' : '⇄';
+        this.elMachBeltDirLabel.textContent = fwdCount === 4 ? 'FWD' : fwdCount === 0 ? 'REV' : 'MIX';
       }
     }
 
