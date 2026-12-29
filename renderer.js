@@ -288,7 +288,9 @@
       ctx.drawImage(this.deckCache, -450, -450);
 
       // 3) Ghost orbital guide ring showing player's current cable radius
-      this.drawCurrentRadiusGuide(ctx, state);
+      if (state.showGuides !== false) {
+        this.drawCurrentRadiusGuide(ctx, state);
+      }
 
       // 4) Objectives (active + completed subtle stamps)
       this.drawObjectives(ctx, state);

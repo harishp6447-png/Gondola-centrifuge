@@ -11,13 +11,23 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Main Full-Viewport Canvas -->
+    <!-- Main Full-Viewport Live Centrifuge Canvas -->
     <canvas id="gameCanvas" aria-label="Sheave Gondola Centrifuge Game Canvas"></canvas>
+
+    <!-- Floating Ambient Sunlight Dust Motes (Menu atmosphere) -->
+    <div id="menuAtmosphere" class="menu-atmosphere" aria-hidden="true">
+      <span class="mote m1"></span>
+      <span class="mote m2"></span>
+      <span class="mote m3"></span>
+      <span class="mote m4"></span>
+      <span class="mote m5"></span>
+      <span class="mote m6"></span>
+    </div>
 
     <!-- In-Game HUD -->
     <header id="hud" class="hud hidden" aria-live="polite">
       <div class="hud-left">
-        <button id="btnMenuFromHud" class="icon-btn" title="Levels &amp; Menu (Esc)" aria-label="Menu">
+        <button id="btnMenuFromHud" class="icon-btn" title="Main Menu (Esc)" aria-label="Main Menu">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <line x1="4" y1="6" x2="20" y2="6" />
             <line x1="4" y1="12" x2="20" y2="12" />
@@ -30,7 +40,7 @@
             <span id="hudLevelName" class="level-name">Calibration Run</span>
           </div>
           <div class="hud-subrow">
-            <span id="hudObjective" class="objective-text">GATES 0 / 5</span>
+            <span id="hudObjective" class="objective-text">0 / 5</span>
             <span class="dot-sep">·</span>
             <span id="hudTimer" class="mono-val">00.0s</span>
           </div>
@@ -63,7 +73,7 @@
             <path d="M3 3v5h5" />
           </svg>
         </button>
-        <button id="btnMute" class="icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">
+        <button id="btnMute" class="icon-btn" title="Toggle Sound SFX (M)" aria-label="Toggle Sound SFX">
           <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
             <path d="M15.5 8.5a5 5 0 0 1 0 7" />
@@ -84,7 +94,7 @@
       </div>
     </header>
 
-    <!-- Live Status Toast / Banner (level cue, wind warning, dock prompt) -->
+    <!-- Live Status Banner -->
     <div id="liveBanner" class="live-banner hidden" aria-live="polite"></div>
 
     <!-- Bottom Tactile Industrial Controls Deck -->
@@ -121,49 +131,317 @@
       </div>
     </footer>
 
-    <!-- Title / Level Select Overlay -->
-    <section id="titleOverlay" class="overlay">
-      <div class="overlay-card title-card">
-        <div class="title-eyebrow">RIG NO. 05 · CABLE-SHEAVE TEST YARD</div>
-        <h1 class="game-title">SHEAVE</h1>
-        <p class="game-subtitle">Gondola Centrifuge</p>
-
-        <div class="title-actions">
-          <button id="btnPlay" class="cta-btn cta-primary" type="button">LAUNCH RIG</button>
-          <button id="btnTitleMute" class="cta-btn cta-secondary" type="button">AUDIO: ON</button>
+    <!-- ======================== ANIMATED MAIN MENU ======================== -->
+    <section id="titleOverlay" class="overlay menu-overlay">
+      <div class="main-menu-panel" role="dialog" aria-label="Main Menu">
+        <div class="menu-status-row">
+          <span class="status-pill">
+            <span class="beacon-dot"></span>
+            RIG NO. 05 · STANDBY
+          </span>
+          <span id="menuStarsPill" class="status-pill status-stars">★ 0 / 15</span>
         </div>
 
-        <div class="level-strip-header">
-          <span>CERTIFICATION DECK</span>
-          <span id="totalStarsLabel" class="mono-val">★ 0 / 15</span>
+        <!-- Animated Brass Sheave Emblem + Metallic Title -->
+        <div class="brand-lockup">
+          <div class="sheave-emblem" aria-hidden="true">
+            <svg viewBox="0 0 80 80" width="66" height="66">
+              <defs>
+                <linearGradient id="brassGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#f7cf6c" />
+                  <stop offset="55%" stop-color="#d49e32" />
+                  <stop offset="100%" stop-color="#8b6211" />
+                </linearGradient>
+              </defs>
+              <circle cx="40" cy="40" r="35" fill="#232a31" stroke="#14181c" stroke-width="3" />
+              <g class="emblem-rotor">
+                <circle cx="40" cy="40" r="28" fill="url(#brassGrad)" stroke="#5c400a" stroke-width="2.5" />
+                <circle cx="40" cy="40" r="21" fill="none" stroke="#6d4c0e" stroke-width="3" stroke-dasharray="9 6" />
+                <line x1="40" y1="14" x2="40" y2="66" stroke="#5a3f0b" stroke-width="5" stroke-linecap="round" />
+                <line x1="14" y1="40" x2="66" y2="40" stroke="#5a3f0b" stroke-width="5" stroke-linecap="round" />
+                <line x1="21.6" y1="21.6" x2="58.4" y2="58.4" stroke="#5a3f0b" stroke-width="3.2" stroke-linecap="round" />
+                <line x1="58.4" y1="21.6" x2="21.6" y2="58.4" stroke="#5a3f0b" stroke-width="3.2" stroke-linecap="round" />
+                <circle cx="40" cy="40" r="9" fill="#2a323b" stroke="#15191e" stroke-width="2.5" />
+                <circle cx="40" cy="40" r="3.4" fill="#f4581e" />
+              </g>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="game-title">SHEAVE</h1>
+            <p class="game-subtitle">GONDOLA CENTRIFUGE</p>
+          </div>
         </div>
-        <div id="levelGrid" class="level-grid" role="list"></div>
 
-        <div class="controls-legend">
-          <span><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Spin</span>
-          <span><kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd> Cable Winch</span>
-          <span><kbd>SPACE</kbd> Brake</span>
-          <span><kbd>WHEEL</kbd> Winch</span>
+        <div class="active-bay-chip">
+          <span class="chip-label">NEXT LAUNCH</span>
+          <span id="menuSelectedBay" class="chip-value">L1 · CALIBRATION RUN</span>
+        </div>
+
+        <!-- Primary Play CTA -->
+        <button id="btnPlay" class="menu-hero-btn anim-item" style="--d: 1" type="button">
+          <span class="hero-sheen"></span>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+          <span class="hero-label">PLAY</span>
+        </button>
+
+        <!-- Navigation Buttons Grid (Level Selection, Instructions, Settings, Exit) -->
+        <nav class="menu-nav-grid anim-item" style="--d: 2" aria-label="Game Menu">
+          <button id="btnOpenLevels" class="menu-tile-btn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>LEVELS</span>
+          </button>
+
+          <button id="btnOpenInstructions" class="menu-tile-btn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              <line x1="9" y1="8" x2="15" y2="8" />
+              <line x1="9" y1="12" x2="13" y2="12" />
+            </svg>
+            <span>INSTRUCTIONS</span>
+          </button>
+
+          <button id="btnOpenSettings" class="menu-tile-btn" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+            <span>SETTINGS</span>
+          </button>
+
+          <button id="btnExit" class="menu-tile-btn menu-tile-exit" type="button">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>EXIT</span>
+          </button>
+        </nav>
+
+        <!-- Dedicated Audio Utility Bar (Music & Sound) -->
+        <div class="menu-audio-row anim-item" style="--d: 3">
+          <button id="btnMenuMusic" class="audio-pill-btn active" type="button" aria-pressed="true">
+            <span class="eq-bars" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+            <span class="audio-pill-label">MUSIC</span>
+            <span id="menuMusicState" class="audio-pill-state">ON</span>
+          </button>
+
+          <button id="btnMenuSound" class="audio-pill-btn active" type="button" aria-pressed="true">
+            <svg class="sound-ico-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            </svg>
+            <span class="audio-pill-label">SOUND</span>
+            <span id="menuSoundState" class="audio-pill-state">ON</span>
+          </button>
+        </div>
+
+        <div class="menu-footer anim-item" style="--d: 4">
+          <span><kbd>ENTER</kbd> Play</span>
+          <span>·</span>
+          <span><kbd>A/D</kbd> Spin</span>
+          <span>·</span>
+          <span><kbd>W/S</kbd> Winch</span>
+          <span>·</span>
+          <span><kbd>M</kbd> Mute</span>
         </div>
       </div>
     </section>
 
-    <!-- Pause Overlay -->
+    <!-- ======================== LEVEL SELECTION MODAL ======================== -->
+    <section id="levelsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="levelsModalTitle">
+      <div class="overlay-card wide-card modal-pop">
+        <div class="modal-header-row">
+          <div>
+            <div class="title-eyebrow">CERTIFICATION DECK</div>
+            <h2 id="levelsModalTitle" class="modal-title left-align">LEVEL SELECTION</h2>
+          </div>
+          <div class="modal-header-right">
+            <span id="totalStarsLabel" class="status-pill status-stars">★ 0 / 15</span>
+            <button class="close-btn" data-close="levelsOverlay" type="button" aria-label="Close Level Selection">✕</button>
+          </div>
+        </div>
+
+        <div id="levelGrid" class="level-select-grid" role="list"></div>
+
+        <div class="modal-actions">
+          <button class="cta-btn cta-ghost" data-close="levelsOverlay" type="button">BACK</button>
+          <button id="btnLaunchSelected" class="cta-btn cta-primary" type="button">LAUNCH SELECTED</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== INSTRUCTIONS MODAL ======================== -->
+    <section id="instructionsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="instModalTitle">
+      <div class="overlay-card wide-card modal-pop">
+        <div class="modal-header-row">
+          <div>
+            <div class="title-eyebrow">OPERATOR FIELD MANUAL</div>
+            <h2 id="instModalTitle" class="modal-title left-align">INSTRUCTIONS</h2>
+          </div>
+          <button class="close-btn" data-close="instructionsOverlay" type="button" aria-label="Close Instructions">✕</button>
+        </div>
+
+        <div class="manual-grid">
+          <div class="manual-card">
+            <div class="manual-card-title">CONTROLS</div>
+            <ul class="key-list">
+              <li><span class="k-group"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span><span>Spin rotor CCW / CW</span></li>
+              <li><span class="k-group"><kbd>W</kbd> <kbd>S</kbd> / <kbd>↑</kbd> <kbd>↓</kbd></span><span>Reel IN / Pay OUT cable</span></li>
+              <li><span class="k-group"><kbd>WHEEL</kbd></span><span>Quick cable winch scroll</span></li>
+              <li><span class="k-group"><kbd>SPACE</kbd></span><span>Magnetic brake</span></li>
+              <li><span class="k-group"><kbd>P</kbd> / <kbd>R</kbd> / <kbd>M</kbd></span><span>Pause · Restart · Sound</span></li>
+            </ul>
+          </div>
+
+          <div class="manual-card">
+            <div class="manual-card-title">CENTRIFUGE PHYSICS</div>
+            <div class="manual-item">
+              <span class="dot-badge orange"></span>
+              <div><strong>Angular Momentum Whip:</strong> Reel the cable <em>in</em> while spinning to whip faster around the mast. Pay it <em>out</em> to sweep wide outer rings.</div>
+            </div>
+            <div class="manual-item">
+              <span class="dot-badge amber"></span>
+              <div><strong>Sheave Tension &amp; Heat:</strong> Exceeding the cable G-rating overheats the brass sheave and snaps the line. Ease off or tap Brake to cool.</div>
+            </div>
+            <div class="manual-item">
+              <span class="dot-badge green"></span>
+              <div><strong>Objectives:</strong> Match the dashed target radius ring for <em>Gates</em>, <em>Beacons</em>, sustained <em>G-Hold Bands</em>, and the final <em>Dock Stop</em>.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hazard-strip">
+          <span class="hazard-tag"><i class="hz-dot hz-pylon"></i>Concrete Pylons</span>
+          <span class="hazard-tag"><i class="hz-dot hz-boom"></i>Counter-Boom Arms</span>
+          <span class="hazard-tag"><i class="hz-dot hz-steam"></i>Steam Vents</span>
+          <span class="hazard-tag"><i class="hz-dot hz-arc"></i>Electric Arcs</span>
+          <span class="hazard-tag"><i class="hz-dot hz-wind"></i>Crosswind Gusts</span>
+        </div>
+
+        <div class="modal-actions">
+          <button class="cta-btn cta-ghost" data-close="instructionsOverlay" type="button">BACK</button>
+          <button id="btnPlayFromInst" class="cta-btn cta-primary" type="button">START PLAYING</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== SETTINGS MODAL ======================== -->
+    <section id="settingsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="overlay-card compact-card modal-pop">
+        <div class="modal-header-row">
+          <div>
+            <div class="title-eyebrow">SYSTEM CONFIGURATION</div>
+            <h2 id="settingsModalTitle" class="modal-title left-align">SETTINGS</h2>
+          </div>
+          <button class="close-btn" data-close="settingsOverlay" type="button" aria-label="Close Settings">✕</button>
+        </div>
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-name">MUSIC</span>
+              <span id="setMusicVal" class="setting-sub">45%</span>
+            </div>
+            <div class="setting-controls">
+              <input id="sliderMusic" class="rig-slider" type="range" min="0" max="100" step="5" value="45" />
+              <button id="toggleSetMusic" class="switch-btn on" type="button">ON</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-name">SOUND EFFECTS</span>
+              <span id="setSfxVal" class="setting-sub">75%</span>
+            </div>
+            <div class="setting-controls">
+              <input id="sliderSfx" class="rig-slider" type="range" min="0" max="100" step="5" value="75" />
+              <button id="toggleSetSfx" class="switch-btn on" type="button">ON</button>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-name">SCREEN SHAKE</span>
+              <span class="setting-sub">Impact &amp; overload vibration</span>
+            </div>
+            <button id="toggleShake" class="switch-btn on" type="button">ON</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-name">RADIUS GUIDES</span>
+              <span class="setting-sub">Dashed target orbital rings</span>
+            </div>
+            <button id="toggleGuides" class="switch-btn on" type="button">ON</button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-meta">
+              <span class="setting-name">TOUCH DECK</span>
+              <span class="setting-sub">Bottom on-screen controls</span>
+            </div>
+            <button id="btnCycleControls" class="switch-btn on mode-btn" type="button">SHOW</button>
+          </div>
+
+          <div class="setting-row reset-row">
+            <div class="setting-meta">
+              <span class="setting-name">PROGRESS DATA</span>
+              <span class="setting-sub">Stars, unlocks &amp; best times</span>
+            </div>
+            <button id="btnResetProgress" class="danger-mini-btn" type="button">RESET</button>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="cta-btn cta-primary" data-close="settingsOverlay" type="button">DONE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== EXIT / SHUTDOWN OVERLAY ======================== -->
+    <section id="exitOverlay" class="overlay exit-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="exitTitle">
+      <div class="overlay-card compact-card exit-card modal-pop">
+        <div class="title-eyebrow">SHUTDOWN SEQUENCE</div>
+        <h2 id="exitTitle" class="modal-title">RIG STANDBY</h2>
+        <p id="exitNote" class="modal-note">Rotor locked and cable tension relieved. Safe to close this window, or reboot to resume testing.</p>
+        <div class="exit-lamp-bar">
+          <span class="shutdown-led"></span>
+          <span id="exitStatusText" class="mono-val">POWERED DOWN</span>
+        </div>
+        <div class="modal-actions">
+          <button id="btnReboot" class="cta-btn cta-primary" type="button">REBOOT RIG</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================== PAUSE OVERLAY ======================== -->
     <section id="pauseOverlay" class="overlay hidden">
-      <div class="overlay-card compact-card">
+      <div class="overlay-card compact-card modal-pop">
         <div class="title-eyebrow">TEST SUSPENDED</div>
         <h2 class="modal-title">PAUSED</h2>
         <div class="modal-actions">
           <button id="btnResume" class="cta-btn cta-primary" type="button">RESUME</button>
           <button id="btnPauseRestart" class="cta-btn cta-secondary" type="button">RESTART</button>
-          <button id="btnPauseMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+          <button id="btnPauseSettings" class="cta-btn cta-secondary" type="button">SETTINGS</button>
+          <button id="btnPauseMenu" class="cta-btn cta-ghost" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>
 
-    <!-- Level Complete Overlay -->
+    <!-- ======================== LEVEL COMPLETE OVERLAY ======================== -->
     <section id="completeOverlay" class="overlay hidden">
-      <div class="overlay-card compact-card">
+      <div class="overlay-card compact-card modal-pop">
         <div id="completeEyebrow" class="title-eyebrow">SECTOR CLEARED</div>
         <h2 id="completeTitle" class="modal-title">LEVEL 1 COMPLETE</h2>
         <div id="completeStars" class="star-row" aria-label="Star rating"></div>
@@ -185,14 +463,14 @@
         <div class="modal-actions">
           <button id="btnNextLevel" class="cta-btn cta-primary" type="button">NEXT LEVEL</button>
           <button id="btnReplayLevel" class="cta-btn cta-secondary" type="button">REPLAY</button>
-          <button id="btnCompleteMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+          <button id="btnCompleteMenu" class="cta-btn cta-ghost" type="button">MENU</button>
         </div>
       </div>
     </section>
 
-    <!-- Failure Overlay -->
+    <!-- ======================== FAILURE OVERLAY ======================== -->
     <section id="failOverlay" class="overlay hidden">
-      <div class="overlay-card compact-card fail-card">
+      <div class="overlay-card compact-card fail-card modal-pop">
         <div id="failEyebrow" class="title-eyebrow fail-accent">RIG FAULT</div>
         <h2 id="failTitle" class="modal-title">CABLE SNAPPED</h2>
         <p id="failReason" class="modal-note">Centrifugal load exceeded sheave rating.</p>
@@ -212,7 +490,7 @@
         </div>
         <div class="modal-actions">
           <button id="btnRetry" class="cta-btn cta-primary" type="button">RETRY (R)</button>
-          <button id="btnFailMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+          <button id="btnFailMenu" class="cta-btn cta-ghost" type="button">MAIN MENU</button>
         </div>
       </div>
     </section>
