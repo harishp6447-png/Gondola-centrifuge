@@ -637,6 +637,11 @@
       // 4) Cliffside Ore Processing Stations, Rotating Machinery & Moving Conveyor Belts
       this.drawOreStationsAndConveyors(ctx, state, t);
 
+      // 4b) Secondary Synchronized Centrifuge (RIG B) & Crossover Conveyors (Level 3)
+      if (state.dualActive) {
+        this.drawSecondaryCentrifuge(ctx, state, t);
+      }
+
       // 5) Outer Collector Rings, Pinion Drive Motors & Peripheral Ring Gear
       this.drawPeripheralRingGear(ctx, state);
 
@@ -1595,6 +1600,189 @@
         }
         this.drawOreCrystal(ctx, p.x, p.y, o.size, o.rot, o.color, o.hi, glint);
       }
+    }
+
+    drawSecondaryCentrifuge(ctx, state, t) {
+      const bx = 542;
+      const by = -212;
+      const br = 104;
+      const syncPct = state.rigBSync ?? 100;
+      const crossDir = state.crossBeltDir ?? 1;
+      const crossOff = state.crossBeltOffset ?? 0;
+
+      // 1) Synchronized Power/Telemetry Drive Link connecting Rig A (0,0) ↔ Rig B (bx,by)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(bx, by);
+      ctx.strokeStyle = 'rgba(28, 38, 48, 0.7)';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      ctx.strokeStyle = syncPct >= 82 ? '#6cf0bf' : '#f2c45a';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([12, 14]);
+      ctx.lineDashOffset = -t * 58 * (state.centrifugeActive ? 1 : 0.25);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // 2) Challenging Crossover Conveyor Belts (Rig A ↔ Rig B ↔ Ore Mill 02)
+      const drawCrossBelt = (x1, y1, x2, y2, dir, colA, colB) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        const ang = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.translate(x1, y1);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#33414d';
+        ctx.strokeStyle = dir > 0 ? '#6cf0bf' : '#ffb86c';
+        ctx.lineWidth = 2;
+        ctx.fillRect(0, -10, len, 20);
+        ctx.strokeRect(0, -10, len, 20);
+        ctx.fillStyle = '#1b2229';
+        ctx.fillRect(3, -7, len - 6, 14);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(3, -7, len - 6, 14);
+        ctx.clip();
+        ctx.strokeStyle = dir > 0 ? '#4e8a7d' : '#b8763e';
+        ctx.lineWidth = 2;
+        const off = dir > 0 ? crossOff : (16 - crossOff);
+        for (let cx = -16 + off; cx < len + 16; cx += 16) {
+          ctx.beginPath();
+          ctx.moveTo(cx, -6);
+          ctx.lineTo(cx + (dir > 0 ? 4 : -4), 0);
+          ctx.lineTo(cx, 6);
+          ctx.stroke();
+        }
+        ctx.restore();
+        // Traveling ore droplets on crossover belt
+        for (let i = 0; i < 3; i++) {
+          const u = ((t * 0.42 * dir + i / 3) % 1 + 1) % 1;
+          ctx.beginPath();
+          ctx.arc(lerp(8, len - 8, u), Math.sin(i * 2.1) * 2.5, 4, 0, Math.PI * 2);
+          ctx.fillStyle = i % 2 === 0 ? colA : colB;
+          ctx.fill();
+          ctx.strokeStyle = '#14191e';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+
+      drawCrossBelt(345, -135, 456, -188, crossDir, '#8f84b5', '#2aa86e');
+      drawCrossBelt(546, -102, 546, -42, 1, '#c4d2e0', '#e6b42e');
+
+      // 3) Rig B Elevated Platform, Outer Gear & Separate 3 Collector Rings
+      ctx.save();
+      ctx.translate(bx, by);
+
+      // Platform shadow
+      ctx.beginPath();
+      ctx.arc(8, 12, br + 22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(16, 24, 32, 0.36)';
+      ctx.fill();
+
+      // Meshed outer gear
+      drawGear(ctx, 0, 0, br + 19, 28, 6.5, state.rigBTheta * 0.25, '#3b4856', '#151c24', 0);
+
+      // Concrete pad
+      ctx.beginPath();
+      ctx.arc(0, 0, br + 10, 0, Math.PI * 2);
+      ctx.fillStyle = '#c8d1ce';
+      ctx.fill();
+      ctx.strokeStyle = '#1c242c';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // Separate 3 Dedicated Collector Rings for Rig B (Ti/Fe, Ma/Cu, Pt/Au)
+      const bRings = [
+        { r: br - 18, col: 'rgba(143, 132, 181, 0.58)' },
+        { r: br - 7, col: 'rgba(42, 168, 110, 0.58)' },
+        { r: br + 3, col: 'rgba(218, 228, 238, 0.72)' }
+      ];
+      bRings.forEach((rg) => {
+        ctx.beginPath();
+        ctx.arc(0, 0, rg.r, 0, Math.PI * 2);
+        ctx.strokeStyle = rg.col;
+        ctx.lineWidth = 6.5;
+        ctx.stroke();
+      });
+
+      // Swirling ores inside Rig B's separate collector rings
+      if (state.rigBOres) {
+        for (let i = 0; i < state.rigBOres.length; i++) {
+          const bo = state.rigBOres[i];
+          const rr = bRings[bo.ring].r;
+          this.drawOreCrystal(
+            ctx,
+            Math.cos(bo.angle) * rr,
+            Math.sin(bo.angle) * rr,
+            bo.size,
+            bo.angle,
+            bo.color,
+            bo.hi,
+            bo.ring === 2
+          );
+        }
+      }
+
+      // Synchronized Rotating Boom Arm, Brass Sheave & Secondary Orange Gondola
+      ctx.save();
+      ctx.rotate(state.rigBTheta);
+      ctx.fillStyle = '#2c353f';
+      ctx.strokeStyle = '#151a20';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-16, -7, 86, 14);
+      ctx.strokeRect(-16, -7, 86, 14);
+
+      // Sheave wheel
+      ctx.beginPath();
+      ctx.arc(18, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#d4a23c';
+      ctx.fill();
+      ctx.stroke();
+
+      // Secondary Gondola pod
+      ctx.fillStyle = '#1ea87a';
+      ctx.beginPath();
+      ctx.roundRect(62, -10, 18, 20, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f2f7fc';
+      ctx.fillRect(67, -8, 4, 16);
+      ctx.restore();
+
+      // Center drive hub
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.fillStyle = '#28323c';
+      ctx.fill();
+      ctx.strokeStyle = '#151b20';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fillStyle = syncPct >= 82 ? '#6cf0bf' : '#f2c45a';
+      ctx.fill();
+
+      // Floating label badge
+      ctx.fillStyle = 'rgba(20, 26, 32, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect(-48, -br - 32, 96, 20, 6);
+      ctx.fill();
+      ctx.strokeStyle = syncPct >= 82 ? '#6cf0bf' : '#f2c45a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.font = '800 9.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = syncPct >= 82 ? '#6cf0bf' : '#ffe070';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`RIG B · ${syncPct}%`, 0, -br - 22);
+
+      ctx.restore();
     }
 
     drawPeripheralRingGear(ctx, state) {

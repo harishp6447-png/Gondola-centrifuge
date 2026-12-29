@@ -947,8 +947,39 @@
         centrifugeActivations: 0,
         beltWarnTimer: 0,
         beltRevArmed: false,
-        timeWarned15: false
+        timeWarned15: false,
+        // Twin synchronized secondary centrifuge (Rig B) & complex crossover conveyor state (Level 3)
+        dualActive: !!level.dualCentrifuge,
+        rigBTheta: Math.PI * 0.5,
+        rigBOmega: isAttract ? -1.15 : -level.startOmega,
+        rigBSync: 100,
+        rigBOres: [],
+        crossBeltTimer: 0,
+        crossBeltDir: 1,
+        crossBeltOffset: 0
       };
+
+      // Pre-seed Rig B separate collector rings with vivid mixed ores on dual-centrifuge levels
+      if (level.dualCentrifuge) {
+        const bPalette = [
+          { color: '#8f84b5', hi: '#dfd6f7', ring: 0 }, // Ti
+          { color: '#6c7f94', hi: '#a3b8ce', ring: 0 }, // Fe
+          { color: '#2aa86e', hi: '#86f2bf', ring: 1 }, // Ma
+          { color: '#d46e38', hi: '#f4a36d', ring: 1 }, // Cu
+          { color: '#c4d2e0', hi: '#ffffff', ring: 2 }, // Pt
+          { color: '#e6b42e', hi: '#ffea80', ring: 2 }  // Au
+        ];
+        for (let i = 0; i < 15; i++) {
+          const spec = bPalette[i % bPalette.length];
+          this.state.rigBOres.push({
+            angle: (i / 15) * Math.PI * 2,
+            ring: spec.ring,
+            color: spec.color,
+            hi: spec.hi,
+            size: 4.2 + (i % 3) * 0.7
+          });
+        }
+      }
 
       // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
       for (let i = 0; i < 16; i++) {
@@ -1396,6 +1427,39 @@
       this.resolveBeltCollisions(st, dt, isAttract);
     }
 
+    updateRigB(st, dt) {
+      if (!st.dualActive) return;
+
+      // Secondary centrifuge (Rig B) tracks counter-synchronized angular speed with Rig A!
+      const targetOmegaB = st.centrifugeActive ? -st.omega : -0.25;
+      st.rigBOmega += (targetOmegaB - st.rigBOmega) * Math.min(1, dt * 3.8);
+      st.rigBTheta = normAngle(st.rigBTheta + st.rigBOmega * dt);
+
+      // Live synchronization percentage between Rig A and Rig B
+      const err = Math.abs(Math.abs(st.rigBOmega) - Math.abs(st.omega));
+      st.rigBSync = clamp(Math.round(100 - err * 42), 18, 100);
+
+      // Rotate ores inside Rig B's separate 3 collector rings (inner=Ti/Fe, mid=Ma/Cu, outer=Pt/Au)
+      const ringSpeeds = [0.6, 0.95, 1.35];
+      for (let i = 0; i < st.rigBOres.length; i++) {
+        const bo = st.rigBOres[i];
+        bo.angle = normAngle(bo.angle + st.rigBOmega * ringSpeeds[bo.ring] * 0.55 * dt);
+      }
+
+      // Dynamic crossover conveyor pattern cycles smoothly every 6.5 seconds on L3!
+      if (st.level.complexConveyors) {
+        st.crossBeltTimer += dt;
+        if (st.crossBeltTimer >= 6.5) {
+          st.crossBeltTimer = 0;
+          st.crossBeltDir *= -1;
+          if (this.mode === 'playing') {
+            this.addCallout(455, -172, st.crossBeltDir > 0 ? 'X-BELT ▸' : '◂ X-BELT', '#6cf0bf');
+          }
+        }
+        st.crossBeltOffset = ((st.crossBeltOffset + st.crossBeltDir * 95 * dt) % 16 + 16) % 16;
+      }
+    }
+
     hitTestMachine(wx, wy) {
       if (Math.hypot(wx + 573, wy - 74) < 62 || (wx >= -650 && wx <= -475 && wy >= -70 && wy <= 132)) {
         return 'drum';
@@ -1784,6 +1848,7 @@
         st.gForce = (st.omega * st.omega * st.r) / G_SCALE;
         st.sheaveAngle += Math.cos(st.time * 0.78) * 0.045;
         st.booms.forEach((b) => { b.angle = normAngle(b.angle + b.omega * dt); });
+        this.updateRigB(st, dt);
         this.updateOres(st, dt, true);
         this.updateTrail(st);
         return;
@@ -1854,6 +1919,7 @@
       const targetPurity = clamp(32 + densitySweet * 34 + modeMult * 22 + st.sepTrim * 11, 22, 99);
       st.purity += (targetPurity - st.purity) * Math.min(1, dt * 3.5);
       this.updateOres(st, dt, false);
+      this.updateRigB(st, dt);
 
       const spinDir = st.centrifugeActive ? (inpCW - inpCCW) : 0;
       let winchDir = inpOut - inpIn;
