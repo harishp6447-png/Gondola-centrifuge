@@ -1871,13 +1871,35 @@
       this.elCompleteEyebrow.textContent = isFinal
         ? 'ALL 5 SECTORS CERTIFIED'
         : `${lv.code} CLEARED · SCORE ${runScore.toLocaleString()}${isNewHighScore ? ' (NEW BEST!)' : ''}`;
-      this.elCompleteTitle.textContent = isFinal ? 'CENTRIFUGE MASTER' : `${lv.name.toUpperCase()} DONE`;
+      this.elCompleteTitle.textContent = isFinal ? 'CONGRATULATIONS, MASTER!' : 'CONGRATULATIONS!';
       this.elCompleteStars.innerHTML = [0, 1, 2]
         .map((i) => `<span class="${i < stars ? 'earned' : ''}">★</span>`)
         .join('');
+      const elObj = document.getElementById('statObjectives');
+      if (elObj) elObj.textContent = `${st.objectives.length}/${st.objectives.length}`;
+      const elSc = document.getElementById('statScore');
+      if (elSc) elSc.textContent = runScore.toLocaleString();
+      const elRew = document.getElementById('statReward');
+      if (elRew) elRew.textContent = `+${stars * 150 + lv.id * 100} XP`;
       this.elStatTime.textContent = `${st.elapsed.toFixed(1)}s`;
       this.elStatPeakG.textContent = `${st.peakG.toFixed(1)}G`;
       this.elStatHull.textContent = `${st.hull}/${lv.hull}`;
+
+      // Spawn celebratory confetti burst
+      const confetti = document.getElementById('confettiLayer');
+      if (confetti) {
+        confetti.innerHTML = '';
+        const palette = ['#ffd05c', '#6cf0bf', '#ff6b4a', '#5ec8ff', '#ffffff', '#1ea87a'];
+        for (let i = 0; i < 48; i++) {
+          const piece = document.createElement('span');
+          piece.className = 'confetti-piece';
+          piece.style.left = `${Math.random() * 100}%`;
+          piece.style.background = palette[i % palette.length];
+          piece.style.animationDuration = `${2.1 + Math.random() * 1.8}s`;
+          piece.style.animationDelay = `${Math.random() * 0.45}s`;
+          confetti.appendChild(piece);
+        }
+      }
 
       const unlockMsg = justUnlocked
         ? ` 🔓 ${this.levels[idx + 1].code} · ${this.levels[idx + 1].name} unlocked!`

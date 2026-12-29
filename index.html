@@ -557,11 +557,24 @@
 
     <!-- ======================== LEVEL COMPLETE OVERLAY ======================== -->
     <section id="completeOverlay" class="overlay hidden">
-      <div class="overlay-card compact-card modal-pop">
-        <div id="completeEyebrow" class="title-eyebrow">SECTOR CLEARED</div>
-        <h2 id="completeTitle" class="modal-title">LEVEL 1 COMPLETE</h2>
+      <div id="confettiLayer" class="confetti-layer" aria-hidden="true"></div>
+      <div class="overlay-card compact-card modal-pop congrats-card">
+        <div id="completeEyebrow" class="title-eyebrow congrats-eyebrow">🎉 SECTOR CLEARED</div>
+        <h2 id="completeTitle" class="modal-title congrats-title">CONGRATULATIONS!</h2>
         <div id="completeStars" class="star-row" aria-label="Star rating"></div>
-        <div class="stats-grid">
+        <div class="stats-grid congrats-stats">
+          <div class="stat-box">
+            <span class="stat-label">OBJECTIVES</span>
+            <span id="statObjectives" class="stat-val">4/4</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="statScore" class="stat-val">1200</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">REWARD</span>
+            <span id="statReward" class="stat-val">+250 XP</span>
+          </div>
           <div class="stat-box">
             <span class="stat-label">TIME</span>
             <span id="statTime" class="stat-val">00.0s</span>

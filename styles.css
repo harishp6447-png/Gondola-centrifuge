@@ -2205,3 +2205,63 @@ body {
   .pt-cell.pt-wide { min-width: 60px; }
   .pt-val { font-size: 11px; }
 }
+
+/* ======================== CONGRATULATIONS POPUP & CONFETTI ======================== */
+.congrats-card {
+  position: relative;
+  z-index: 2;
+  border: 2px solid rgba(255, 208, 92, 0.55);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.48), 0 0 38px rgba(30, 168, 122, 0.25);
+}
+
+.congrats-eyebrow {
+  color: #ffd05c;
+  letter-spacing: 0.14em;
+}
+
+.congrats-title {
+  background: linear-gradient(90deg, #ffe27a, #6cf0bf, #ffd05c);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: congratsShimmer 2.6s linear infinite;
+}
+
+.congrats-stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -14px;
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  opacity: 0.92;
+  animation: confettiFall linear forwards;
+}
+
+@keyframes confettiFall {
+  0% {
+    transform: translateY(-10px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(105vh) rotate(720deg);
+    opacity: 0;
+  }
+}
+
+@keyframes congratsShimmer {
+  0% { filter: brightness(1); }
+  50% { filter: brightness(1.22); }
+  100% { filter: brightness(1); }
+}
