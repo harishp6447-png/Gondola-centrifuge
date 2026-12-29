@@ -94,6 +94,19 @@
         { x: 0.28, y: 0.25, s: 0.92, spd: 0.007 }
       ];
 
+      // Pre-seeded gliding alpine birds
+      this.birds = [];
+      for (let i = 0; i < 6; i++) {
+        this.birds.push({
+          x: (i * 0.19) % 1,
+          y: 0.11 + (i % 3) * 0.075,
+          spd: 0.018 + (i % 4) * 0.006,
+          flapSpd: 3.4 + (i % 3) * 0.9,
+          phase: i * 1.3,
+          size: 0.75 + (i % 3) * 0.25
+        });
+      }
+
       // Pre-seeded lightweight falling snowflakes
       this.snowflakes = [];
       for (let i = 0; i < 62; i++) {
@@ -659,6 +672,9 @@
       // 2) Drifting clouds tailored to the environment
       this.drawClouds(ctx, t, level);
 
+      // 2b) Gliding alpine birds across the mountain sky
+      this.drawBirds(ctx, t, level);
+
       // 3) Animated Aerial Tramway Lines, Steel Towers & Gliding Cable Cars (across full screen!)
       this.drawAerialTramway(ctx, t);
 
@@ -783,6 +799,33 @@
         ctx.fill();
         ctx.restore();
       });
+      ctx.restore();
+    }
+
+    drawBirds(ctx, t, level) {
+      const { width, height } = this;
+      const weather = (level && level.environment && level.environment.weather) || 'clear';
+      // Fewer/darker silhouettes in harsh weather
+      const count = weather === 'rainstorm' ? 3 : this.birds.length;
+      const birdColor = weather === 'aurora' ? 'rgba(205, 240, 248, 0.75)' : weather === 'foundry' ? 'rgba(42, 18, 16, 0.78)' : 'rgba(28, 38, 48, 0.72)';
+
+      ctx.save();
+      ctx.strokeStyle = birdColor;
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const b = this.birds[i];
+        const bx = ((b.x + t * b.spd) % 1.16 - 0.08) * width;
+        const by = (b.y + Math.sin(t * 0.65 + b.phase) * 0.018) * height;
+        const wing = Math.sin(t * b.flapSpd + b.phase) * 5.5 * b.size;
+        const span = 10 * b.size;
+
+        ctx.beginPath();
+        ctx.moveTo(bx - span, by - wing);
+        ctx.quadraticCurveTo(bx - span * 0.45, by - wing * 0.8 - 2.5, bx, by);
+        ctx.quadraticCurveTo(bx + span * 0.45, by - wing * 0.8 - 2.5, bx + span, by - wing);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
