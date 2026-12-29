@@ -142,10 +142,20 @@
       };
     }
 
-    ensureBackdropCache() {
+    ensureBackdropCache(level) {
+      const env = (level && level.environment) || {
+        id: 'meadow',
+        skyStops: ['#3e6f9f', '#6ea1cb', '#b7d4e8', '#e6eef2', '#cad6dc'],
+        sun: { x: 0.16, y: 0.16, r: 0.042, core: '#fff9e6', glow: 'rgba(255, 244, 206, 0.52)', rays: true },
+        farRange: { rockLight: '#86a4bf', rockDark: '#6988a5', snowLight: '#f4f8fc', snowShadow: '#b8cee2', mistAlpha: 0.44 },
+        midRange: { rockLight: '#5d7488', rockDark: '#3d5163', snowLight: '#eef4f9', snowShadow: '#9cb6cc', mistAlpha: 0.34 },
+        mistColor: '228, 238, 246',
+        slopes: { leftTop: '#3f5f4e', leftBot: '#273c32', leftCap: '#eaf2f8', rightTop: '#385648', rightBot: '#22352c', rightCap: '#dce8f2' },
+        pines: ['#264642', '#1f3b38']
+      };
       const w = Math.round(this.width);
       const h = Math.round(this.height);
-      const key = `${w}x${h}`;
+      const key = `${w}x${h}-${env.id}`;
       if (this.backdropCache && this.backdropCacheKey === key) return;
 
       const off = document.createElement('canvas');
@@ -153,49 +163,66 @@
       off.height = h;
       const c = off.getContext('2d');
 
-      // 1) Sunlit high-altitude alpine sky gradient
+      // 1) Environment-specific high-altitude sky gradient
       const sky = c.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, '#3e6f9f');
-      sky.addColorStop(0.28, '#6ea1cb');
-      sky.addColorStop(0.56, '#b7d4e8');
-      sky.addColorStop(0.78, '#e6eef2');
-      sky.addColorStop(1, '#cad6dc');
+      sky.addColorStop(0, env.skyStops[0]);
+      sky.addColorStop(0.28, env.skyStops[1]);
+      sky.addColorStop(0.56, env.skyStops[2]);
+      sky.addColorStop(0.78, env.skyStops[3]);
+      sky.addColorStop(1, env.skyStops[4]);
       c.fillStyle = sky;
       c.fillRect(0, 0, w, h);
 
-      // Radiant alpine sun (top-left matching directional rig shadows)
-      const sunX = w * 0.16;
-      const sunY = h * 0.16;
+      // Subtle starfield for Glacier Twilight
+      if (env.sun && env.sun.isMoon) {
+        c.fillStyle = 'rgba(220, 246, 255, 0.72)';
+        for (let i = 0; i < 42; i++) {
+          const sx = ((i * 7919) % 997) / 997 * w;
+          const sy = ((i * 3571) % 503) / 503 * h * 0.44;
+          const sr = (i % 3 === 0) ? 1.5 : 0.9;
+          c.globalAlpha = 0.25 + ((i * 13) % 10) * 0.06;
+          c.beginPath();
+          c.arc(sx, sy, sr, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.globalAlpha = 1;
+      }
+
+      // Celestial body (sun / overcast sun / moon / volcanic sunset orb)
+      const sunX = w * env.sun.x;
+      const sunY = h * env.sun.y;
       const sunGlow = c.createRadialGradient(sunX, sunY, 10, sunX, sunY, Math.max(w, h) * 0.36);
-      sunGlow.addColorStop(0, 'rgba(255, 252, 232, 0.95)');
-      sunGlow.addColorStop(0.14, 'rgba(255, 244, 206, 0.52)');
-      sunGlow.addColorStop(0.45, 'rgba(255, 238, 198, 0.14)');
+      sunGlow.addColorStop(0, env.sun.core);
+      sunGlow.addColorStop(0.16, env.sun.glow);
+      sunGlow.addColorStop(0.5, 'rgba(255, 238, 198, 0.08)');
       sunGlow.addColorStop(1, 'rgba(255, 238, 198, 0)');
       c.fillStyle = sunGlow;
       c.fillRect(0, 0, w, h);
 
       c.beginPath();
-      c.arc(sunX, sunY, Math.max(20, Math.min(w, h) * 0.042), 0, Math.PI * 2);
-      c.fillStyle = '#fff9e6';
+      c.arc(sunX, sunY, Math.max(18, Math.min(w, h) * env.sun.r), 0, Math.PI * 2);
+      c.fillStyle = env.sun.core;
       c.fill();
 
       // Subtle diagonal sunlit haze rays
-      c.save();
-      c.globalCompositeOperation = 'screen';
-      for (let i = 0; i < 4; i++) {
-        const rg = c.createLinearGradient(sunX, sunY, sunX + w * 0.55, sunY + h * 0.65);
-        rg.addColorStop(0, 'rgba(255, 248, 224, 0.09)');
-        rg.addColorStop(1, 'rgba(255, 248, 224, 0)');
-        c.fillStyle = rg;
-        c.beginPath();
-        c.moveTo(sunX - 18, sunY);
-        c.lineTo(sunX + 26 + i * 24, sunY);
-        c.lineTo(w * (0.28 + i * 0.2), h);
-        c.lineTo(w * (0.14 + i * 0.18), h);
-        c.closePath();
-        c.fill();
+      if (env.sun.rays) {
+        c.save();
+        c.globalCompositeOperation = 'screen';
+        for (let i = 0; i < 4; i++) {
+          const rg = c.createLinearGradient(sunX, sunY, sunX + w * 0.55, sunY + h * 0.65);
+          rg.addColorStop(0, env.id === 'foundry' ? 'rgba(255, 138, 72, 0.14)' : 'rgba(255, 248, 224, 0.09)');
+          rg.addColorStop(1, 'rgba(255, 248, 224, 0)');
+          c.fillStyle = rg;
+          c.beginPath();
+          c.moveTo(sunX - 18, sunY);
+          c.lineTo(sunX + 26 + i * 24, sunY);
+          c.lineTo(w * (0.28 + i * 0.2), h);
+          c.lineTo(w * (0.14 + i * 0.18), h);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
       }
-      c.restore();
 
       // Helper for faceted snowy alpine peaks (sunlit left face, blue-shadow right face)
       const drawMountainRange = (peaks, baseY, rockLight, rockDark, snowLight, snowShadow, mistAlpha) => {
@@ -261,38 +288,42 @@
         // Valley mist band hugging base of range
         if (mistAlpha > 0) {
           const mist = c.createLinearGradient(0, baseY * h - h * 0.16, 0, h);
-          mist.addColorStop(0, 'rgba(232, 241, 247, 0)');
-          mist.addColorStop(0.55, `rgba(228, 238, 246, ${mistAlpha})`);
-          mist.addColorStop(1, `rgba(216, 229, 238, ${mistAlpha * 0.65})`);
+          mist.addColorStop(0, `rgba(${env.mistColor}, 0)`);
+          mist.addColorStop(0.55, `rgba(${env.mistColor}, ${mistAlpha})`);
+          mist.addColorStop(1, `rgba(${env.mistColor}, ${mistAlpha * 0.65})`);
           c.fillStyle = mist;
           c.fillRect(0, baseY * h - h * 0.16, w, h);
         }
       };
 
-      // 2) Far distant glacier peaks
+      // Distinct mountain peak profiles per environment
+      const peakOffset = env.id === 'gale' ? -0.04 : env.id === 'glacier' ? 0.03 : env.id === 'storm' ? -0.02 : env.id === 'foundry' ? 0.05 : 0;
+      const farYShift = (y) => clamp(y + peakOffset, 0.14, 0.72);
+
+      // 2) Far distant peaks
       drawMountainRange(
         [
           { x: -0.02, y: 0.56 },
-          { x: 0.08, y: 0.31, isPeak: true, snow: 0.68 },
+          { x: 0.08, y: farYShift(0.31), isPeak: true, snow: 0.68 },
           { x: 0.18, y: 0.47 },
-          { x: 0.29, y: 0.25, isPeak: true, snow: 0.72 },
+          { x: 0.29, y: farYShift(0.25), isPeak: true, snow: 0.72 },
           { x: 0.40, y: 0.44 },
-          { x: 0.51, y: 0.22, isPeak: true, snow: 0.74 },
+          { x: 0.51, y: farYShift(0.22), isPeak: true, snow: 0.74 },
           { x: 0.63, y: 0.43 },
-          { x: 0.74, y: 0.26, isPeak: true, snow: 0.68 },
+          { x: 0.74, y: farYShift(0.26), isPeak: true, snow: 0.68 },
           { x: 0.85, y: 0.45 },
-          { x: 0.94, y: 0.29, isPeak: true, snow: 0.66 },
+          { x: 0.94, y: farYShift(0.29), isPeak: true, snow: 0.66 },
           { x: 1.03, y: 0.54 }
         ],
         0.74,
-        '#86a4bf',
-        '#6988a5',
-        '#f4f8fc',
-        '#b8cee2',
-        0.44
+        env.farRange.rockLight,
+        env.farRange.rockDark,
+        env.farRange.snowLight,
+        env.farRange.snowShadow,
+        env.farRange.mistAlpha
       );
 
-      // 3) Mid dramatic craggy alpine mountains
+      // 3) Mid dramatic craggy mountains
       drawMountainRange(
         [
           { x: -0.03, y: 0.66 },
@@ -308,11 +339,11 @@
           { x: 1.03, y: 0.60 }
         ],
         0.86,
-        '#5d7488',
-        '#3d5163',
-        '#eef4f9',
-        '#9cb6cc',
-        0.34
+        env.midRange.rockLight,
+        env.midRange.rockDark,
+        env.midRange.snowLight,
+        env.midRange.snowShadow,
+        env.midRange.mistAlpha
       );
 
       // 4) Foreground snowy flanking valley terraces
@@ -343,15 +374,15 @@
 
       drawSlope(
         [[-0.02, 0.70], [0.12, 0.66], [0.24, 0.76], [0.36, 0.84], [0.46, 0.95]],
-        '#3f5363',
-        '#283642',
-        '#eaf2f8'
+        env.slopes.leftTop,
+        env.slopes.leftBot,
+        env.slopes.leftCap
       );
       drawSlope(
         [[0.54, 0.95], [0.66, 0.82], [0.78, 0.73], [0.90, 0.64], [1.02, 0.68]],
-        '#3a4d5c',
-        '#23303b',
-        '#dce8f2'
+        env.slopes.rightTop,
+        env.slopes.rightBot,
+        env.slopes.rightCap
       );
 
       // 5) Distant alpine snow-dusted pine trees lining both ridges
@@ -393,13 +424,13 @@
       ];
       const pScale = clamp(Math.min(w, h) / 760, 0.62, 1.25);
       pineSpots.forEach(([fx, fy, sz], idx) => {
-        drawPine(fx * w, fy * h, sz * pScale, idx % 2 === 0 ? '#264642' : '#1f3b38');
+        drawPine(fx * w, fy * h, sz * pScale, idx % 2 === 0 ? env.pines[0] : env.pines[1]);
       });
 
-      // Lower valley snow haze
+      // Lower valley haze
       const botHaze = c.createLinearGradient(0, h * 0.82, 0, h);
-      botHaze.addColorStop(0, 'rgba(218, 232, 242, 0)');
-      botHaze.addColorStop(1, 'rgba(218, 232, 242, 0.36)');
+      botHaze.addColorStop(0, `rgba(${env.mistColor}, 0)`);
+      botHaze.addColorStop(1, `rgba(${env.mistColor}, 0.36)`);
       c.fillStyle = botHaze;
       c.fillRect(0, h * 0.82, w, h * 0.18);
 
@@ -611,17 +642,22 @@
       const level = state.level;
       const t = state.time;
 
-      this.ensureBackdropCache();
+      this.ensureBackdropCache(level);
       this.ensureDeckCache(level);
 
       ctx.save();
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-      // 1) Cached sunlit snowy alpine mountain panorama
+      // 1) Cached environment-specific mountain panorama
       ctx.drawImage(this.backdropCache, 0, 0);
 
-      // 2) Drifting sunlit alpine clouds
-      this.drawClouds(ctx, t);
+      // 1b) Aurora ribbons for Glacier Twilight Basin
+      if (level.environment && level.environment.weather === 'aurora') {
+        this.drawAurora(ctx, t);
+      }
+
+      // 2) Drifting clouds tailored to the environment
+      this.drawClouds(ctx, t, level);
 
       // 3) Animated Aerial Tramway Lines, Steel Towers & Gliding Cable Cars (across full screen!)
       this.drawAerialTramway(ctx, t);
@@ -686,24 +722,53 @@
 
       ctx.restore();
 
-      // 12) Delicate falling alpine snow motes across viewport (softer & calmer on Level 1)
-      this.drawSnowflakes(ctx, t, !!level.calmConditions);
+      // 12) Environment-specific weather & lighting atmosphere across viewport
+      this.drawAtmosphere(ctx, t, level);
 
       ctx.restore();
     }
 
-    drawClouds(ctx, t) {
+    drawAurora(ctx, t) {
       const { width, height } = this;
       ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      for (let b = 0; b < 3; b++) {
+        ctx.beginPath();
+        const baseY = height * (0.14 + b * 0.065);
+        ctx.moveTo(0, baseY);
+        for (let x = 0; x <= width; x += 28) {
+          const wave = Math.sin(x * 0.0045 + t * (0.45 + b * 0.12) + b * 1.8) * 26;
+          ctx.lineTo(x, baseY + wave);
+        }
+        ctx.lineTo(width, baseY + 95);
+        ctx.lineTo(0, baseY + 95);
+        ctx.closePath();
+        const ag = ctx.createLinearGradient(0, baseY - 24, 0, baseY + 95);
+        ag.addColorStop(0, 'rgba(64, 240, 200, 0)');
+        ag.addColorStop(0.35, b === 1 ? 'rgba(92, 188, 255, 0.16)' : 'rgba(64, 240, 192, 0.18)');
+        ag.addColorStop(1, 'rgba(64, 240, 200, 0)');
+        ctx.fillStyle = ag;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawClouds(ctx, t, level) {
+      const { width, height } = this;
+      const env = (level && level.environment) || {};
+      const speedMult = env.cloudSpeed || 1;
+      const fill = env.cloudFill || 'rgba(255, 255, 255, 0.68)';
+      const shade = env.cloudShade || 'rgba(182, 206, 228, 0.34)';
+      ctx.save();
       this.clouds.forEach((cl) => {
-        const cx = ((cl.x + t * cl.spd) % 1.24 - 0.12) * width;
+        const cx = ((cl.x + t * cl.spd * speedMult) % 1.24 - 0.12) * width;
         const cy = cl.y * height;
         const s = cl.s * clamp(width / 1200, 0.58, 1.25);
 
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(s, s);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+        ctx.fillStyle = fill;
         ctx.beginPath();
         ctx.arc(-44, 8, 22, 0, Math.PI * 2);
         ctx.arc(-16, -6, 30, 0, Math.PI * 2);
@@ -712,7 +777,7 @@
         ctx.fill();
 
         // Soft shaded underside
-        ctx.fillStyle = 'rgba(182, 206, 228, 0.34)';
+        ctx.fillStyle = shade;
         ctx.beginPath();
         ctx.ellipse(2, 16, 62, 11, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2093,6 +2158,84 @@
       });
 
       ctx.restore();
+    }
+
+    drawAtmosphere(ctx, t, level) {
+      const { width, height } = this;
+      const weather = (level && level.environment && level.environment.weather) || 'clear';
+
+      if (weather === 'rainstorm') {
+        // Diagonal heavy rain streaks
+        ctx.save();
+        ctx.strokeStyle = 'rgba(195, 215, 235, 0.38)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let i = 0; i < this.snowflakes.length; i++) {
+          const f = this.snowflakes[i];
+          const y = ((f.y + t * f.vy * 8.5) % 1) * height;
+          const x = ((f.x + t * f.vx * 5.2) % 1) * width;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 9, y + 22);
+        }
+        ctx.stroke();
+
+        // Occasional distant lightning flash
+        const flashPhase = (t * 0.43) % 4.5;
+        if (flashPhase < 0.08 || (flashPhase > 0.14 && flashPhase < 0.2)) {
+          ctx.fillStyle = 'rgba(215, 230, 255, 0.22)';
+          ctx.fillRect(0, 0, width, height);
+        }
+        ctx.restore();
+        return;
+      }
+
+      if (weather === 'sleet') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(225, 238, 248, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < this.snowflakes.length; i++) {
+          const f = this.snowflakes[i];
+          const y = ((f.y + t * f.vy * 3.4) % 1) * height;
+          const x = ((f.x + t * f.vx * 4.8) % 1) * width;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 7, y + 6);
+        }
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      if (weather === 'embers') {
+        ctx.save();
+        // Subtle pulsing forge glow along the bottom horizon
+        const pulse = 0.08 + Math.sin(t * 2.2) * 0.03;
+        const hg = ctx.createLinearGradient(0, height * 0.68, 0, height);
+        hg.addColorStop(0, 'rgba(255, 92, 32, 0)');
+        hg.addColorStop(1, `rgba(255, 86, 28, ${pulse})`);
+        ctx.fillStyle = hg;
+        ctx.fillRect(0, height * 0.68, width, height * 0.32);
+
+        // Rising glowing embers & drifting ash
+        for (let i = 0; i < this.snowflakes.length; i++) {
+          const f = this.snowflakes[i];
+          const isEmber = i % 3 !== 0;
+          const y = isEmber
+            ? (1 - ((f.y + t * f.vy * 1.35) % 1)) * height
+            : ((f.y + t * f.vy * 0.7) % 1) * height;
+          const x = ((f.x + t * f.vx * 0.8 + Math.sin(t * 1.1 + f.sway) * 0.014) % 1 + 1) % 1 * width;
+          ctx.globalAlpha = isEmber ? 0.45 + 0.35 * Math.sin(t * 5 + i) : 0.28;
+          ctx.fillStyle = isEmber ? (i % 2 === 0 ? '#ff9d3b' : '#ff5a26') : '#382a28';
+          ctx.beginPath();
+          ctx.arc(x, y, isEmber ? f.r * 0.9 : f.r * 0.75, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        return;
+      }
+
+      // Default: clear meadow (calm) or aurora frost motes
+      this.drawSnowflakes(ctx, t, weather === 'clear');
     }
 
     drawSnowflakes(ctx, t, calm = false) {

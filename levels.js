@@ -36,6 +36,24 @@
         ringTint: 'rgba(38, 72, 68, 0.13)',
         skyBg: '#b8c9d4'
       },
+      environment: {
+        id: 'meadow',
+        name: 'Sunlit Alpine Meadow',
+        weather: 'clear',
+        skyStops: ['#3e6f9f', '#6ea1cb', '#b7d4e8', '#e6eef2', '#cad6dc'],
+        sun: { x: 0.16, y: 0.16, r: 0.042, core: '#fff9e6', glow: 'rgba(255, 244, 206, 0.52)', rays: true },
+        farRange: { rockLight: '#86a4bf', rockDark: '#6988a5', snowLight: '#f4f8fc', snowShadow: '#b8cee2', mistAlpha: 0.44 },
+        midRange: { rockLight: '#5d7488', rockDark: '#3d5163', snowLight: '#eef4f9', snowShadow: '#9cb6cc', mistAlpha: 0.34 },
+        mistColor: '228, 238, 246',
+        slopes: { leftTop: '#3f5f4e', leftBot: '#273c32', leftCap: '#eaf2f8', rightTop: '#385648', rightBot: '#22352c', rightCap: '#dce8f2' },
+        pines: ['#264642', '#1f3b38'],
+        cloudFill: 'rgba(255, 255, 255, 0.72)',
+        cloudShade: 'rgba(182, 206, 228, 0.34)',
+        cloudSpeed: 0.9,
+        cableColor: '#263442',
+        towerColor: '#3a4a58',
+        gondolaColors: ['#d94d2f', '#1ea87a']
+      },
       objectives: [
         {
           type: 'gate',
@@ -120,6 +138,24 @@
         ringTint: 'rgba(42, 62, 78, 0.16)',
         skyBg: '#9ab0c2'
       },
+      environment: {
+        id: 'gale',
+        name: 'Wind-Scoured Gale Ridge',
+        weather: 'sleet',
+        skyStops: ['#3d4e5e', '#586d7e', '#869bab', '#b8c7d1', '#9aabb8'],
+        sun: { x: 0.78, y: 0.18, r: 0.036, core: '#e6eff5', glow: 'rgba(205, 222, 235, 0.36)', rays: false },
+        farRange: { rockLight: '#687e91', rockDark: '#4a5f70', snowLight: '#dce6ee', snowShadow: '#8ea4b8', mistAlpha: 0.56 },
+        midRange: { rockLight: '#495a69', rockDark: '#2f3d4a', snowLight: '#cfdce6', snowShadow: '#7b92a6', mistAlpha: 0.45 },
+        mistColor: '188, 204, 218',
+        slopes: { leftTop: '#364452', leftBot: '#1f2933', leftCap: '#c8d6e2', rightTop: '#2f3d4a', rightBot: '#1b242d', rightCap: '#b4c5d4' },
+        pines: ['#20323c', '#182730'],
+        cloudFill: 'rgba(205, 218, 228, 0.64)',
+        cloudShade: 'rgba(110, 128, 145, 0.42)',
+        cloudSpeed: 2.3,
+        cableColor: '#1f2c38',
+        towerColor: '#4e5d6b',
+        gondolaColors: ['#e85d1a', '#2b6b94']
+      },
       objectives: [
         { type: 'beacon', radius: 120, angle: 0 * DEG, radiusTol: 32, label: 'B1' },
         { type: 'beacon', radius: 295, angle: 78 * DEG, radiusTol: 34, label: 'B2' },
@@ -182,6 +218,24 @@
         ringTint: 'rgba(26, 66, 58, 0.15)',
         skyBg: '#a4b5b0'
       },
+      environment: {
+        id: 'glacier',
+        name: 'Glacier Twilight Basin',
+        weather: 'aurora',
+        skyStops: ['#10253a', '#1b3f5a', '#2d637d', '#5d98a8', '#8ebcc2'],
+        sun: { x: 0.82, y: 0.14, r: 0.032, core: '#e6f7ff', glow: 'rgba(122, 232, 220, 0.32)', rays: false, isMoon: true },
+        farRange: { rockLight: '#5c8aa1', rockDark: '#365c73', snowLight: '#d8f2f5', snowShadow: '#6ba2b5', mistAlpha: 0.38 },
+        midRange: { rockLight: '#3a6178', rockDark: '#223d50', snowLight: '#c4e6eb', snowShadow: '#54879c', mistAlpha: 0.32 },
+        mistColor: '140, 200, 210',
+        slopes: { leftTop: '#244659', leftBot: '#142a38', leftCap: '#c6eef2', rightTop: '#1e3c4d', rightBot: '#11232f', rightCap: '#a5d8e0' },
+        pines: ['#173a42', '#112c33'],
+        cloudFill: 'rgba(164, 214, 224, 0.32)',
+        cloudShade: 'rgba(42, 92, 112, 0.38)',
+        cloudSpeed: 0.65,
+        cableColor: '#1a2f3d',
+        towerColor: '#365266',
+        gondolaColors: ['#1ea87a', '#35b4d6']
+      },
       objectives: [
         { type: 'hold', radius: 265, halfWidth: 36, minG: 1.6, maxG: 2.9, holdDuration: 2.5, label: 'SYNC 1.6–2.9G' },
         { type: 'hold', radius: 185, halfWidth: 34, minG: 2.6, maxG: 4.1, holdDuration: 2.6, label: 'DUAL 2.6–4.1G' },
@@ -241,6 +295,24 @@
         accent: '#d95b14',
         ringTint: 'rgba(66, 44, 34, 0.16)',
         skyBg: '#8e847c'
+      },
+      environment: {
+        id: 'storm',
+        name: 'Thunder Peak Gorge',
+        weather: 'rainstorm',
+        skyStops: ['#1c232d', '#2b3440', '#414b59', '#646e78', '#4c5259'],
+        sun: { x: 0.28, y: 0.20, r: 0.032, core: '#d0d8e0', glow: 'rgba(140, 165, 195, 0.18)', rays: false },
+        farRange: { rockLight: '#4e5866', rockDark: '#2c3440', snowLight: '#9aa6b5', snowShadow: '#586473', mistAlpha: 0.52 },
+        midRange: { rockLight: '#363f4a', rockDark: '#1f252d', snowLight: '#7f8c9c', snowShadow: '#424c59', mistAlpha: 0.44 },
+        mistColor: '110, 122, 136',
+        slopes: { leftTop: '#283038', leftBot: '#151a20', leftCap: '#7d8a96', rightTop: '#232a32', rightBot: '#12161b', rightCap: '#6b7782' },
+        pines: ['#182226', '#11181c'],
+        cloudFill: 'rgba(72, 82, 96, 0.82)',
+        cloudShade: 'rgba(32, 38, 46, 0.65)',
+        cloudSpeed: 2.8,
+        cableColor: '#141920',
+        towerColor: '#3f4854',
+        gondolaColors: ['#d95b14', '#e0a938']
       },
       objectives: [
         { type: 'gate', radius: 282, angle: -40 * DEG, halfWidth: 34, arcSpan: 36 * DEG, minG: 0.7, label: 'G1' },
@@ -311,6 +383,24 @@
         accent: '#d93829',
         ringTint: 'rgba(64, 34, 32, 0.17)',
         skyBg: '#847b78'
+      },
+      environment: {
+        id: 'foundry',
+        name: 'Volcanic Ember Caldera',
+        weather: 'embers',
+        skyStops: ['#2b1818', '#5c261f', '#9c3d24', '#d46b2c', '#8c3b22'],
+        sun: { x: 0.52, y: 0.42, r: 0.085, core: '#ffe2a6', glow: 'rgba(255, 118, 48, 0.48)', rays: true },
+        farRange: { rockLight: '#6e3a32', rockDark: '#3d1e1b', snowLight: '#d97a45', snowShadow: '#733128', mistAlpha: 0.48 },
+        midRange: { rockLight: '#4d2926', rockDark: '#261414', snowLight: '#b35430', snowShadow: '#4f221e', mistAlpha: 0.36 },
+        mistColor: '214, 96, 48',
+        slopes: { leftTop: '#331d1c', leftBot: '#1a0e0e', leftCap: '#c45b2d', rightTop: '#2b1818', rightBot: '#160c0c', rightCap: '#9c4324' },
+        pines: ['#2b1918', '#1f1211'],
+        cloudFill: 'rgba(130, 68, 56, 0.55)',
+        cloudShade: 'rgba(56, 24, 22, 0.58)',
+        cloudSpeed: 1.5,
+        cableColor: '#1f1414',
+        towerColor: '#4f3530',
+        gondolaColors: ['#d93829', '#f2a134']
       },
       objectives: [
         { type: 'gate', radius: 132, angle: -25 * DEG, halfWidth: 32, arcSpan: 38 * DEG, minG: 1.3, label: 'SYNC 1' },
