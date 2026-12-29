@@ -829,7 +829,7 @@
         btn.innerHTML = `
           <span class="tile-num">${lv.code}</span>
           <span class="tile-name">${lv.shortName}</span>
-          <span class="tile-meta">${unlocked ? (best !== null ? `BEST ${best.toFixed(1)}s` : lv.unlimitedTime ? '∞ TIME' : `PAR ${lv.parTime}s`) : 'LOCKED'}</span>
+          <span class="tile-meta">${unlocked ? (best !== null ? `BEST ${best.toFixed(1)}s` : lv.unlimitedTime ? '∞ TIME' : lv.timeLimit ? `${lv.timeLimit}s LIMIT` : `PAR ${lv.parTime}s`) : 'LOCKED'}</span>
           <span class="tile-stars">${unlocked ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '🔒'}</span>
         `;
         btn.addEventListener('click', () => {
@@ -946,7 +946,8 @@
         // Auto-reversal after every 3rd centrifuge activation
         centrifugeActivations: 0,
         beltWarnTimer: 0,
-        beltRevArmed: false
+        beltRevArmed: false,
+        timeWarned15: false
       };
 
       // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
@@ -961,7 +962,8 @@
 
     spawnMixedOre(preseed = false, seedProgress = 0) {
       const st = this.state;
-      if (!st || st.ores.length >= 42) return;
+      const cap = st?.level?.maxOres || 42;
+      if (!st || st.ores.length >= cap) return;
 
       const fullPalette = [
         // Real relative specific gravity rho (g/cm³) drives Δρ = ρ_ore - ρ_fluid and Fc!
@@ -969,7 +971,11 @@
         { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4, rho: 6.30, targetRing: 1, tag: 'Cu' },
         { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2, rho: 11.40, targetRing: 2, tag: 'Au' },
         { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8, rho: 7.10, targetRing: 1, tag: 'Co' },
-        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6, rho: 2.65, targetRing: 0, tag: 'Qz' }
+        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6, rho: 2.65, targetRing: 0, tag: 'Qz' },
+        // Additional high-altitude mountain ores introduced on Gale Ridge+
+        { type: 'titanium', color: '#8f84b5', hi: '#dfd6f7', value: 1.7, rho: 4.85, targetRing: 0, tag: 'Ti' },
+        { type: 'malachite', color: '#2aa86e', hi: '#86f2bf', value: 1.9, rho: 6.75, targetRing: 1, tag: 'Ma' },
+        { type: 'platinum', color: '#c4d2e0', hi: '#ffffff', value: 2.8, rho: 12.60, targetRing: 2, tag: 'Pt' }
       ];
       const RING_RADII = [354, 366, 378];
       const r = Math.random();
@@ -977,6 +983,16 @@
       if (st.level.simpleOres) {
         // Level 1 beginner mix: just 2 unmistakably contrasting ores (light Quartz vs heavy Gold)
         spec = r < 0.52 ? fullPalette[4] : fullPalette[2];
+      } else if (st.level.extraOres) {
+        // Expanded 8-ore mix including Titanium, Malachite & Platinum!
+        spec = r < 0.16 ? fullPalette[0]
+          : r < 0.30 ? fullPalette[1]
+          : r < 0.44 ? fullPalette[2]
+          : r < 0.56 ? fullPalette[3]
+          : r < 0.66 ? fullPalette[4]
+          : r < 0.78 ? fullPalette[5]
+          : r < 0.90 ? fullPalette[6]
+          : fullPalette[7];
       } else {
         spec = r < 0.28 ? fullPalette[0] : r < 0.52 ? fullPalette[1] : r < 0.70 ? fullPalette[2] : r < 0.86 ? fullPalette[3] : fullPalette[4];
       }
@@ -1188,9 +1204,10 @@
       const modeMagAssist = st.sepMode === 2 ? 1.16 : st.sepMode === 1 ? 1.0 : 0.72;
       st.spinForce = clamp((omegaEff / 3.0) * 0.7 + st.drumDensity * 0.5, 0.08, 1.45);
 
-      const inSpd = 0.28 + st.drumDensity * 0.38;
+      const convMult = st.level.conveyorSpeedMult || 1.0;
+      const inSpd = (0.28 + st.drumDensity * 0.38) * convMult;
       const ringSpd = st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14;
-      const outSpd = 0.26 + st.sepTrim * 0.32;
+      const outSpd = (0.26 + st.sepTrim * 0.32) * convMult;
 
       const beltSpeeds = {
         lowerIn: inSpd * 0.88,
@@ -1208,8 +1225,8 @@
       });
 
       // Automatic spawning only when lowerIn belt is running forward & intake isn't jammed
-      const baseSpawn = st.level.simpleOres ? 1.15 : 0.68;
-      const spawnInterval = clamp(baseSpawn - st.drumDensity * 0.36, 0.26, 1.25);
+      const baseSpawn = st.level.simpleOres ? 1.15 : st.level.extraOres ? 0.44 : 0.68;
+      const spawnInterval = clamp(baseSpawn - st.drumDensity * 0.26, 0.2, 1.25);
       this.oreSpawnAccum += dt;
       if (this.oreSpawnAccum >= spawnInterval && st.beltDirs.lowerIn > 0 && !st.beltBlocked.lowerIn) {
         this.oreSpawnAccum = 0;
@@ -1800,6 +1817,16 @@
       }
 
       st.elapsed += dt;
+      if (lv.timeLimit && st.elapsed >= lv.timeLimit) {
+        st.elapsed = lv.timeLimit;
+        this.failLevel('TIME EXPIRED', `The ${lv.timeLimit}-second ridge storm window closed.`);
+        return;
+      }
+      if (lv.timeLimit && !st.timeWarned15 && lv.timeLimit - st.elapsed <= 15) {
+        st.timeWarned15 = true;
+        this.sound.playLockTick(0.95);
+        this.showBanner('⚠ 15 SECONDS REMAINING!', 'danger', 2.4);
+      }
       if (st.invuln > 0) st.invuln = Math.max(0, st.invuln - dt);
       if (st.shake > 0) st.shake = Math.max(0, st.shake - dt * 3.8);
 
@@ -1877,27 +1904,31 @@
       st.prevAngle = st.gondolaAngle;
       st.theta = normAngle(st.theta + st.omega * dt);
 
-      // Crosswind gusts
+      // Crosswind gusts (with optional steady baseline ridge wind!)
       let windTangential = 0;
       if (lv.wind) {
+        const steady = lv.wind.steady || 0;
         const cycle = st.elapsed % lv.wind.basePeriod;
         if (cycle > lv.wind.basePeriod - lv.wind.gustDuration) {
           const p = (cycle - (lv.wind.basePeriod - lv.wind.gustDuration)) / lv.wind.gustDuration;
-          st.windActive = Math.sin(p * Math.PI) * lv.wind.strength;
-          st.windAngle = lv.wind.angleBase + Math.sin(st.elapsed * 0.25) * 0.2;
-          const gustSide = Math.sin(st.windAngle - st.gondolaAngle);
-          windTangential = gustSide * st.windActive * 0.55;
+          st.windActive = steady + Math.sin(p * Math.PI) * lv.wind.strength;
+          st.windAngle = lv.wind.angleBase + Math.sin(st.elapsed * 0.35) * 0.28;
         } else {
-          st.windActive = Math.max(0, st.windActive - dt * 2.5);
+          st.windActive = Math.max(steady, st.windActive - dt * 2.2);
+          st.windAngle = lv.wind.angleBase + Math.sin(st.elapsed * 0.25) * 0.18;
         }
+        const gustSide = Math.sin(st.windAngle - st.gondolaAngle);
+        windTangential = gustSide * st.windActive * 0.62;
       } else {
         st.windActive = 0;
       }
 
-      const targetLag = clamp(-alpha * 0.042 + windTangential * 0.16, -0.34, 0.34);
-      const springK = 36 + st.gForce * 8;
-      st.lagVel += ((targetLag - st.lag) * springK - st.lagVel * 8.5) * dt;
-      st.lag = clamp(st.lag + st.lagVel * dt, -0.38, 0.38);
+      const swayMult = lv.swayFactor || 1.0;
+      const targetLag = clamp((-alpha * 0.042 + windTangential * 0.18) * swayMult, -0.48, 0.48);
+      const springK = (36 + st.gForce * 8) / (0.8 + swayMult * 0.22);
+      const damper = Math.max(4.6, 8.5 / Math.sqrt(swayMult));
+      st.lagVel += ((targetLag - st.lag) * springK - st.lagVel * damper) * dt;
+      st.lag = clamp(st.lag + st.lagVel * dt, -0.52, 0.52);
 
       st.prevGx = st.gx;
       st.prevGy = st.gy;
@@ -2135,7 +2166,17 @@
       this.elLevelBadge.textContent = lv.code;
       this.elLevelName.textContent = lv.name;
       this.elObjective.textContent = `${Math.min(st.objectiveIndex, st.objectives.length)} / ${st.objectives.length}`;
-      this.elTimer.textContent = lv.unlimitedTime ? '∞ NO LIMIT' : `${st.elapsed.toFixed(1)}s`;
+      if (lv.unlimitedTime) {
+        this.elTimer.textContent = '∞ NO LIMIT';
+        this.elTimer.className = 'mono-val';
+      } else if (lv.timeLimit) {
+        const rem = Math.max(0, lv.timeLimit - st.elapsed);
+        this.elTimer.textContent = `${rem.toFixed(1)}s`;
+        this.elTimer.className = 'mono-val' + (rem <= 10 ? ' danger' : rem <= 25 ? ' warn' : '');
+      } else {
+        this.elTimer.textContent = `${st.elapsed.toFixed(1)}s`;
+        this.elTimer.className = 'mono-val';
+      }
 
       this.elGForce.innerHTML = `${st.gForce.toFixed(1)}<small>G</small>`;
       this.elGForce.className = 'telemetry-val' + (st.tensionRatio > 0.9 ? ' danger' : st.tensionRatio > 0.72 ? ' warn' : '');

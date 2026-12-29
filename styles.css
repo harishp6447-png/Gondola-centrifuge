@@ -1126,6 +1126,8 @@ body {
 
 .dot-sep { opacity: 0.45; }
 .mono-val { font-family: var(--font-mono); }
+.mono-val.warn { color: var(--brass-bright); font-weight: 700; }
+.mono-val.danger { color: #ff6b57; font-weight: 700; }
 
 .integrity-pips {
   display: flex;

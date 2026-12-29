@@ -2375,13 +2375,20 @@
 
         ctx.save();
         ctx.beginPath();
-        const segs = isHot ? 14 : 2;
+        const swayAmp = Math.abs(state.lag || 0) * 28;
+        const segs = isHot || swayAmp > 2 ? 14 : 2;
         for (let i = 0; i <= segs; i++) {
           const u = i / segs;
           let vib = 0;
-          if (isHot && i > 0 && i < segs) {
-            const amp = (tension - 0.7) * 9.5;
-            vib = Math.sin(u * Math.PI) * Math.sin(state.time * 65 + u * 18) * amp;
+          if (i > 0 && i < segs) {
+            if (isHot) {
+              const amp = (tension - 0.7) * 9.5;
+              vib += Math.sin(u * Math.PI) * Math.sin(state.time * 65 + u * 18) * amp;
+            }
+            if (swayAmp > 2) {
+              // Visible wind-driven bow sway curving the tensioned cable
+              vib += Math.sin(u * Math.PI) * Math.sign(state.lag) * swayAmp;
+            }
           }
           const px = sx + dx * u + nx * vib;
           const py = sy + dy * u + ny * vib;
