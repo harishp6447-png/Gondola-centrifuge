@@ -972,22 +972,6 @@
         }
         ctx.restore();
 
-        // Traveling raw / refined ore chunks on the belt!
-        const rockCount = Math.max(3, Math.floor(len / 34));
-        for (let i = 0; i < rockCount; i++) {
-          const u = ((i / rockCount) + (t * (beltSpeed / len) * dirSign)) % 1;
-          const uu = u < 0 ? u + 1 : u;
-          const rx = lerp(14, len - 14, uu);
-          const ry = Math.sin(i * 4.3) * 3;
-          ctx.beginPath();
-          ctx.roundRect(rx - 6, ry - 5, 12, 10, 3);
-          ctx.fillStyle = i % 2 === 0 ? oreColorA : oreColorB;
-          ctx.fill();
-          ctx.strokeStyle = '#181c20';
-          ctx.lineWidth = 1.4;
-          ctx.stroke();
-        }
-
         // End spinning brass idler rollers
         [6, len - 6].forEach((rx) => {
           ctx.save();
@@ -1028,6 +1012,9 @@
       drawConveyor(386, -12, 558, 56, outColorA, outColorB, outSpeed);
       // Lower tramway loading belt
       drawConveyor(525, 118, 695, 165, outColorA, outColorB, outSpeed * 0.9);
+
+      // ---- 2b) Live Entity-Based Colored Mixed Ores Traveling Along Belts ----
+      this.drawBeltOres(ctx, state);
 
       // ---- 3) WEST ORE PROCESSING STATION (Primary Crusher & Hopper Silo) ----
       ctx.save();
@@ -1456,6 +1443,81 @@
       ctx.restore();
     }
 
+    drawOreCrystal(ctx, x, y, size, rot, color, hiColor, glint = false) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+
+      // Faceted hexagonal ore nugget
+      ctx.beginPath();
+      ctx.moveTo(-size, -size * 0.25);
+      ctx.lineTo(-size * 0.2, -size * 0.95);
+      ctx.lineTo(size * 0.78, -size * 0.65);
+      ctx.lineTo(size, size * 0.3);
+      ctx.lineTo(size * 0.22, size * 0.92);
+      ctx.lineTo(-size * 0.76, size * 0.65);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#181d22';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Sunlit crystal bevel facet
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.65, -size * 0.2);
+      ctx.lineTo(-size * 0.15, -size * 0.7);
+      ctx.lineTo(size * 0.45, -size * 0.42);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fillStyle = hiColor;
+      ctx.fill();
+
+      // Extra bright sparkle on high-grade sorted gold/cobalt ore
+      if (glint) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillRect(-1.5, -size * 0.45, 3, 3);
+      }
+
+      ctx.restore();
+    }
+
+    getOreWorldPos(o) {
+      const lerpSeg = (x1, y1, x2, y2, u, lane) => {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        return {
+          x: lerp(x1, x2, u) + nx * lane,
+          y: lerp(y1, y2, u) + ny * lane
+        };
+      };
+
+      if (o.stage === 'lowerIn') return lerpSeg(-690, 152, -525, 118, o.u, o.lane);
+      if (o.stage === 'upperIn') return lerpSeg(-555, 68, -386, 12, o.u, o.lane);
+      if (o.stage === 'upperOut') return lerpSeg(386, -12, 558, 56, o.u, o.lane);
+      if (o.stage === 'lowerOut') return lerpSeg(525, 118, 695, 165, o.u, o.lane);
+      const rMid = WORLD_RADIUS - 7;
+      return {
+        x: Math.cos(o.ringAngle) * rMid,
+        y: Math.sin(o.ringAngle) * rMid
+      };
+    }
+
+    drawBeltOres(ctx, state) {
+      const ores = state.ores;
+      if (!ores || !ores.length) return;
+      for (let i = 0; i < ores.length; i++) {
+        const o = ores[i];
+        if (o.stage === 'ring') continue; // drawn cleanly atop the outer collector ring
+        const p = this.getOreWorldPos(o);
+        const glint = o.refined && (o.type === 'gold' || o.type === 'cobalt');
+        this.drawOreCrystal(ctx, p.x, p.y, o.size, o.rot, o.color, o.hi, glint);
+      }
+    }
+
     drawPeripheralRingGear(ctx, state) {
       const ringAngle = state.theta * 0.14;
       // Outer heavy machined ring gear rotating beneath the elevated deck rim
@@ -1523,6 +1585,18 @@
           ctx.beginPath();
           ctx.arc(px, py, 2.8, 0, Math.PI * 2);
           ctx.fill();
+        }
+      }
+
+      // Live entity-based mixed ores swirling inside the outer collector trough!
+      const ores = state.ores;
+      if (ores && ores.length) {
+        for (let i = 0; i < ores.length; i++) {
+          const o = ores[i];
+          if (o.stage !== 'ring') continue;
+          const p = this.getOreWorldPos(o);
+          const glint = state.sepMode === 2 && (o.type === 'gold' || o.type === 'cobalt');
+          this.drawOreCrystal(ctx, p.x, p.y, o.size * 0.9, o.rot, o.color, o.hi, glint);
         }
       }
 

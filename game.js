@@ -63,6 +63,9 @@
       this.pointerDrag = null;
       this.hoverMachine = null;
 
+      // Live ore spawning & pipeline tracking
+      this.oreSpawnAccum = 0;
+      this.nextOreId = 1;
       this.state = null;
       this.bannerTimer = 0;
       this.lockTickAccum = 0;
@@ -884,12 +887,138 @@
         sepMode: 1,
         sepTrim: 0.68,
         oreTons: 0,
-        purity: 84
+        purity: 84,
+        ores: [],
+        oreCounts: { iron: 0, copper: 0, gold: 0, cobalt: 0, quartz: 0 }
       };
+
+      // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
+      for (let i = 0; i < 16; i++) {
+        this.spawnMixedOre(true, i / 16);
+      }
 
       this.renderIntegrityPips();
       this.syncMachineryUI();
       this.updateHUD(0);
+    }
+
+    spawnMixedOre(preseed = false, seedProgress = 0) {
+      const st = this.state;
+      if (!st || st.ores.length >= 42) return;
+
+      const palette = [
+        { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0 },
+        { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4 },
+        { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2 },
+        { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8 },
+        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6 }
+      ];
+      // Weighted realistic mixed ore vein distribution
+      const r = Math.random();
+      const spec = r < 0.28 ? palette[0] : r < 0.52 ? palette[1] : r < 0.70 ? palette[2] : r < 0.86 ? palette[3] : palette[4];
+
+      const stages = ['lowerIn', 'upperIn', 'ring', 'upperOut', 'lowerOut'];
+      let stage = 'lowerIn';
+      let u = 0;
+      if (preseed) {
+        const sIdx = Math.min(stages.length - 1, Math.floor(seedProgress * stages.length));
+        stage = stages[sIdx];
+        u = (seedProgress * stages.length) % 1;
+      }
+
+      st.ores.push({
+        id: this.nextOreId++,
+        type: spec.type,
+        color: spec.color,
+        hi: spec.hi,
+        value: spec.value,
+        stage,
+        u,
+        lane: (Math.random() - 0.5) * 9,
+        size: 4.8 + Math.random() * 2.8,
+        rot: Math.random() * Math.PI * 2,
+        rotSpd: (Math.random() - 0.5) * 2.2,
+        ringAngle: Math.PI + (Math.random() - 0.5) * 0.25,
+        sorted: stage === 'upperOut' || stage === 'lowerOut',
+        refined: stage === 'lowerOut'
+      });
+    }
+
+    updateOres(st, dt, isAttract = false) {
+      // Automatic spawning rate scales with Density Drum RPM
+      const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
+      this.oreSpawnAccum += dt;
+      if (this.oreSpawnAccum >= spawnInterval) {
+        this.oreSpawnAccum = 0;
+        this.spawnMixedOre(false, 0);
+      }
+
+      const inSpd = 0.28 + st.drumDensity * 0.38;
+      const ringSpd = (st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14);
+      const outSpd = 0.26 + st.sepTrim * 0.32;
+
+      for (let i = st.ores.length - 1; i >= 0; i--) {
+        const o = st.ores[i];
+        o.rot += o.rotSpd * dt;
+
+        if (o.stage === 'lowerIn') {
+          o.u += inSpd * dt;
+          if (o.u >= 1) {
+            o.stage = 'upperIn';
+            o.u = 0;
+            o.lane = (Math.random() - 0.5) * 9;
+          }
+        } else if (o.stage === 'upperIn') {
+          o.u += inSpd * 0.92 * dt;
+          if (o.u >= 1) {
+            o.stage = 'ring';
+            o.u = 0;
+            o.ringAngle = Math.PI; // enters from West conveyor (-386, 12)
+          }
+        } else if (o.stage === 'ring') {
+          o.ringAngle += ringSpd * dt;
+          o.u += ringSpd * 0.32 * dt;
+          // In PURE mode, light quartz waste gangue is filtered out mid-ring with dust puff!
+          if (!isAttract && st.sepMode === 2 && o.type === 'quartz' && o.u > 0.48) {
+            this.spawnParticles(
+              Math.cos(o.ringAngle) * 373,
+              Math.sin(o.ringAngle) * 373,
+              3,
+              '#d8eaec',
+              55,
+              2.2,
+              0.3
+            );
+            st.ores.splice(i, 1);
+            continue;
+          }
+          // After sweeping around top/bottom arc toward East discharge chute (~0 rad)
+          if (o.u >= 1) {
+            o.stage = 'upperOut';
+            o.u = 0;
+            o.sorted = true;
+            o.lane = (Math.random() - 0.5) * 9;
+          }
+        } else if (o.stage === 'upperOut') {
+          o.u += outSpd * dt;
+          if (o.u >= 1) {
+            o.stage = 'lowerOut';
+            o.u = 0;
+            o.refined = true;
+            o.lane = (Math.random() - 0.5) * 8;
+          }
+        } else if (o.stage === 'lowerOut') {
+          o.u += outSpd * 0.88 * dt;
+          if (o.u >= 1) {
+            if (!isAttract) {
+              const modeBoost = st.sepMode === 2 ? 1.25 : st.sepMode === 1 ? 1.0 : 0.72;
+              st.oreTons += o.value * 0.14 * modeBoost;
+              if (st.oreCounts[o.type] !== undefined) st.oreCounts[o.type] += 1;
+            }
+            st.ores.splice(i, 1);
+          }
+        }
+      }
     }
 
     hitTestMachine(wx, wy) {
@@ -1191,6 +1320,7 @@
         st.gForce = (st.omega * st.omega * st.r) / G_SCALE;
         st.sheaveAngle += Math.cos(st.time * 0.78) * 0.045;
         st.booms.forEach((b) => { b.angle = normAngle(b.angle + b.omega * dt); });
+        this.updateOres(st, dt, true);
         this.updateTrail(st);
         return;
       }
@@ -1244,13 +1374,12 @@
       }
       st.drumAngle += dt * (0.6 + st.drumDensity * 2.1 + qVal * 1.4);
 
-      // Live Ore Separation throughput & purity calculation
+      // Live Ore Separation purity & automatic mixed ore spawning/transport
       const densitySweet = 1 - Math.min(1, Math.abs(st.drumDensity - 0.62) / 0.55);
       const modeMult = st.sepMode === 2 ? 1.0 : st.sepMode === 1 ? 0.85 : 0.48;
-      const rigFactor = st.centrifugeActive ? (0.45 + Math.min(0.65, Math.abs(st.omega) / 3.4)) : 0.12;
       const targetPurity = clamp(32 + densitySweet * 34 + modeMult * 22 + st.sepTrim * 11, 22, 99);
       st.purity += (targetPurity - st.purity) * Math.min(1, dt * 3.5);
-      st.oreTons += (st.drumDensity * rigFactor * (0.65 + st.sepTrim * 0.6)) * dt * 0.72;
+      this.updateOres(st, dt, false);
 
       const spinDir = st.centrifugeActive ? (inpCW - inpCCW) : 0;
       let winchDir = inpOut - inpIn;
