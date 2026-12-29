@@ -95,6 +95,7 @@
       this.elMachCentLed = document.getElementById('machCentLed');
       this.elMachTogglePower = document.getElementById('machTogglePower');
       this.elMachPowerLabel = document.getElementById('machPowerLabel');
+      this.elMachRevCycle = document.getElementById('machRevCycle');
       this.elMachSelectSep = document.getElementById('machSelectSeparator');
       this.elMachSepMode = document.getElementById('machSepMode');
       this.elMachSepBar = document.getElementById('machSepBar');
@@ -928,7 +929,11 @@
         beltRollerAngles: { lowerIn: 0, upperIn: 0, upperOut: 0, lowerOut: 0 },
         beltBlocked: { lowerIn: false, upperIn: false, upperOut: false, lowerOut: false },
         hoverBelt: null,
-        oreCollisions: 0
+        oreCollisions: 0,
+        // Auto-reversal after every 3rd centrifuge activation
+        centrifugeActivations: 0,
+        beltWarnTimer: 0,
+        beltRevArmed: false
       };
 
       // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
@@ -1145,11 +1150,14 @@
     updateOres(st, dt, isAttract = false) {
       const RING_RADII = [354, 366, 378];
 
-      // Decay East collector gate visual flashes
+      // Decay East collector gate visual flashes & adjacent belt reversal warning timer
       for (let f = 0; f < 3; f++) {
         if (st.collectorFlashes[f] > 0) {
           st.collectorFlashes[f] = Math.max(0, st.collectorFlashes[f] - dt * 2.4);
         }
+      }
+      if (st.beltWarnTimer > 0) {
+        st.beltWarnTimer = Math.max(0, st.beltWarnTimer - dt);
       }
 
       // Density Drum controls fluid medium specific gravity rho_fluid (1.5 .. 5.2 g/cm³)
@@ -1385,14 +1393,50 @@
 
     toggleCentrifugePower() {
       if (!this.state) return;
-      this.state.centrifugeActive = !this.state.centrifugeActive;
+      const st = this.state;
+      st.centrifugeActive = !st.centrifugeActive;
       this.sound.playClick();
-      if (this.state.centrifugeActive) {
-        this.addCallout(0, -48, 'RIG ACTIVE', '#6cf0bf');
-        this.showBanner('CENTRIFUGE ACTIVATED', 'ok', 1.6);
+
+      if (st.centrifugeActive) {
+        st.centrifugeActivations = (st.centrifugeActivations || 0) + 1;
+        const cyclePos = st.centrifugeActivations % 3;
+
+        if (cyclePos === 0) {
+          // Every 3rd activation: automatically reverse both adjacent conveyor belts!
+          st.beltDirs.upperIn *= -1;
+          st.beltDirs.upperOut *= -1;
+          st.beltWarnTimer = 3.2;
+          st.beltRevArmed = false;
+
+          const inLabel = st.beltDirs.upperIn > 0 ? 'FWD ▸' : '◂ REV';
+          const outLabel = st.beltDirs.upperOut > 0 ? 'FWD ▸' : '◂ REV';
+
+          this.sound.playClang(0.55);
+          this.sound.playLockTick(0.95);
+          this.addCallout(-470, -10, `AUTO ${inLabel}`, '#ff9f43');
+          this.addCallout(472, -16, `AUTO ${outLabel}`, '#ff9f43');
+          this.spawnParticles(-386, 12, 12, '#ffb838', 110, 3.0, 0.45);
+          this.spawnParticles(386, -12, 12, '#ffb838', 110, 3.0, 0.45);
+          this.showBanner(`⚠ 3RD ACTIVATION · ADJACENT BELTS REVERSED (${inLabel} / ${outLabel})`, 'danger', 3.2);
+        } else if (cyclePos === 2) {
+          // Pre-warning before the 3rd activation triggers auto-reversal
+          st.beltRevArmed = true;
+          this.addCallout(0, -48, 'REV ARMED (2/3)', '#f2c45a');
+          this.showBanner('⚠ WARNING: NEXT ACTIVATION REVERSES ADJACENT BELTS', '', 2.6);
+        } else {
+          st.beltRevArmed = false;
+          this.addCallout(0, -48, `RIG ACTIVE (${cyclePos}/3)`, '#6cf0bf');
+          this.showBanner(`CENTRIFUGE ACTIVATED · CYCLE ${cyclePos}/3`, 'ok', 1.6);
+        }
       } else {
         this.addCallout(0, -48, 'RIG STANDBY', '#f2c45a');
-        this.showBanner('CENTRIFUGE IDLE · FAST COOLING', '', 1.8);
+        this.showBanner(
+          st.beltRevArmed
+            ? 'STANDBY · NEXT ON REVERSES ADJACENT BELTS!'
+            : 'CENTRIFUGE IDLE · FAST COOLING',
+          st.beltRevArmed ? 'danger' : '',
+          2.0
+        );
       }
       this.syncMachineryUI();
     }
@@ -1427,6 +1471,15 @@
       this.elMachCentLed.classList.toggle('on', on);
       this.elMachTogglePower.classList.toggle('off', !on);
       this.elMachPowerLabel.textContent = on ? 'ON' : 'OFF';
+      if (this.elMachRevCycle) {
+        const pips = this.elMachRevCycle.querySelectorAll('i');
+        const cyclePos = (st.centrifugeActivations || 0) % 3;
+        const armed = cyclePos === 2;
+        pips.forEach((pip, idx) => {
+          pip.classList.toggle('lit', idx < cyclePos);
+          pip.classList.toggle('armed', armed && idx === 2);
+        });
+      }
 
       const modes = ['RAW', 'AUTO', 'PURE'];
       this.elMachSepMode.textContent = modes[st.sepMode];

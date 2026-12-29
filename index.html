@@ -117,9 +117,12 @@
         <span id="machCentLed" class="mach-led on"></span>
       </button>
 
-      <button id="machTogglePower" class="mach-action-btn" type="button" title="Activate / Standby Centrifuge (C)">
+      <button id="machTogglePower" class="mach-action-btn" type="button" title="Activate / Standby Centrifuge (C) · Every 3rd activation auto-reverses adjacent belts">
         <span class="power-ico">⏻</span>
         <span id="machPowerLabel">ON</span>
+        <span id="machRevCycle" class="rev-cycle-pips" aria-label="Activations until auto belt reversal">
+          <i></i><i></i><i></i>
+        </span>
         <kbd class="keycap-tiny">C</kbd>
       </button>
 

@@ -921,6 +921,10 @@
         const rollerAng = state.beltRollerAngles?.[name] ?? (t * 3.8 * dirSign);
         const isHovered = state.hoverBelt === name;
         const isBlocked = !!state.beltBlocked?.[name];
+        const isAdjacent = name === 'upperIn' || name === 'upperOut';
+        const warnActive = isAdjacent && (state.beltWarnTimer || 0) > 0;
+        const warnFlash = warnActive && Math.sin(t * 18) > 0;
+        const revArmed = isAdjacent && !!state.beltRevArmed;
 
         // Support steel A-frames reaching down into the mountain ledge
         [0.24, 0.55, 0.82].forEach((u) => {
@@ -946,10 +950,15 @@
         ctx.fillStyle = 'rgba(14, 22, 30, 0.3)';
         ctx.fillRect(0, -10 + 7, len, 22);
 
-        // Steel frame rails (highlight on hover / reverse / jam)
-        ctx.fillStyle = '#36434f';
-        ctx.strokeStyle = isBlocked ? '#ff5a4a' : isHovered ? '#f2c45a' : dirSign < 0 ? '#e68a3d' : '#182028';
-        ctx.lineWidth = isHovered || isBlocked ? 3 : 2.4;
+        // Steel frame rails (highlight on auto-reverse warning / hover / reverse / jam)
+        ctx.fillStyle = warnFlash ? '#69401f' : '#36434f';
+        ctx.strokeStyle = warnActive
+          ? (warnFlash ? '#ffe066' : '#ff642e')
+          : isBlocked ? '#ff5a4a'
+          : isHovered ? '#f2c45a'
+          : dirSign < 0 ? '#e68a3d'
+          : '#182028';
+        ctx.lineWidth = warnActive || isHovered || isBlocked ? 3.4 : 2.4;
         ctx.fillRect(0, -13, len, 26);
         ctx.strokeRect(0, -13, len, 26);
 
@@ -1003,23 +1012,61 @@
           ctx.restore();
         });
 
-        // Subtle live direction badge when hovered, reversed, or blocked
-        if (isHovered || dirSign < 0 || isBlocked) {
+        // Live direction indicator badge (ALWAYS shown on adjacent centrifuge belts, plus hover/rev/blocked)
+        if (isAdjacent || isHovered || dirSign < 0 || isBlocked || warnActive) {
           ctx.save();
           ctx.translate(len * 0.5, -24);
           ctx.rotate(-ang); // keep label upright
-          ctx.fillStyle = 'rgba(20, 26, 32, 0.9)';
+          const bW = warnActive ? 86 : 60;
+          ctx.fillStyle = warnActive && warnFlash ? 'rgba(130, 44, 14, 0.96)' : 'rgba(20, 26, 32, 0.9)';
           ctx.beginPath();
-          ctx.roundRect(-28, -9, 56, 18, 5);
+          ctx.roundRect(-bW * 0.5, -9.5, bW, 19, 5);
           ctx.fill();
-          ctx.strokeStyle = isBlocked ? '#ff5a4a' : dirSign < 0 ? '#ffb86c' : '#6cf0bf';
-          ctx.lineWidth = 1.3;
+          ctx.strokeStyle = warnActive
+            ? '#ffe066'
+            : isBlocked ? '#ff5a4a'
+            : revArmed ? '#f2c45a'
+            : dirSign < 0 ? '#ffb86c'
+            : '#6cf0bf';
+          ctx.lineWidth = warnActive ? 2 : 1.3;
           ctx.stroke();
           ctx.font = '800 9px "JetBrains Mono", monospace';
-          ctx.fillStyle = isBlocked ? '#ff8f80' : dirSign < 0 ? '#ffb86c' : '#6cf0bf';
+          ctx.fillStyle = warnActive
+            ? '#ffe985'
+            : isBlocked ? '#ff8f80'
+            : revArmed ? '#f2c45a'
+            : dirSign < 0 ? '#ffb86c'
+            : '#6cf0bf';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(isBlocked ? 'HOLD' : dirSign > 0 ? 'FWD ▸' : '◂ REV', 0, 0.5);
+          const badgeTxt = warnActive
+            ? (dirSign > 0 ? '⚠ AUTO ▸' : '⚠ AUTO ◂')
+            : isBlocked ? 'HOLD'
+            : dirSign > 0 ? 'FWD ▸'
+            : '◂ REV';
+          ctx.fillText(badgeTxt, 0, 0.5);
+          ctx.restore();
+        }
+
+        // Rotating amber warning strobe lamp at Centrifuge-facing terminal on adjacent belts
+        if (isAdjacent && (warnActive || revArmed)) {
+          const termX = name === 'upperIn' ? len - 2 : 2;
+          const strobeOn = warnActive ? Math.sin(t * 20) > 0 : Math.sin(t * 5) > 0;
+          ctx.save();
+          ctx.translate(termX, -18);
+          if (strobeOn) {
+            ctx.beginPath();
+            ctx.arc(0, 0, warnActive ? 14 : 9, 0, Math.PI * 2);
+            ctx.fillStyle = warnActive ? 'rgba(255, 190, 56, 0.42)' : 'rgba(242, 196, 90, 0.25)';
+            ctx.fill();
+          }
+          ctx.beginPath();
+          ctx.arc(0, 0, 5, 0, Math.PI * 2);
+          ctx.fillStyle = strobeOn ? (warnActive ? '#ff5824' : '#f2c45a') : '#4d3616';
+          ctx.fill();
+          ctx.strokeStyle = '#181e24';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
           ctx.restore();
         }
 
