@@ -637,11 +637,17 @@
       // 4) Cliffside Ore Processing Stations, Rotating Machinery & Moving Conveyor Belts
       this.drawOreStationsAndConveyors(ctx, state, t);
 
-      // 5) Subtle rotating steel bullgear teeth beneath the rotary platform rim
+      // 5) Outer Collector Rings, Pinion Drive Motors & Peripheral Ring Gear
       this.drawPeripheralRingGear(ctx, state);
 
       // 6) Cached elevated concrete & steel turntable deck
       ctx.drawImage(this.deckCache, -450, -450);
+
+      // 6b) Animated Outer Collector Ring Trough (rotating paddles, ore pellets, discharge nozzles)
+      this.drawOuterCollectorRing(ctx, state, t);
+
+      // 6c) Central Plinth Planetary Gear Train & Recessed Density Drum Windows
+      this.drawCentralDriveMachinery(ctx, state, t);
 
       // 7) Ghost orbital guide ring showing player's current cable radius
       if (state.showGuides !== false) {
@@ -1153,20 +1159,95 @@
       const drumSel = state.selectedMachine === 'drum';
       const drumHover = state.hoverMachine === 'drum';
       drawGear(ctx, -18, 66, 36, 12, 6.5, drumAngle, drumSel ? '#f2c45a' : '#c99330', '#181d22', 5);
-      // Cutaway rotating density drum cavity with tumbling ore chunks
+      // Cutaway rotating density drum cavity with helical trommel vanes & tumbling ore chunks
       ctx.save();
       ctx.translate(-18, 66);
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
-      ctx.fillStyle = '#182128';
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fillStyle = '#141c24';
       ctx.fill();
+      ctx.clip();
+
+      // Rotating helical internal lifters
+      ctx.save();
       ctx.rotate(drumAngle);
-      for (let i = 0; i < 4; i++) {
-        const aa = (i / 4) * Math.PI * 2;
-        ctx.fillStyle = i % 2 === 0 ? '#d98f3a' : '#7b8b9c';
-        ctx.fillRect(Math.cos(aa) * 8 - 3.5, Math.sin(aa) * 8 - 3.5, 7, 7);
+      ctx.strokeStyle = 'rgba(212, 162, 60, 0.45)';
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 6; i++) {
+        const aa = (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(aa) * 7, Math.sin(aa) * 7);
+        ctx.lineTo(Math.cos(aa + 0.32) * 19, Math.sin(aa + 0.32) * 19);
+        ctx.stroke();
       }
       ctx.restore();
+
+      // Tumbling ore nuggets obeying realistic bottom-cascade motion
+      for (let i = 0; i < 9; i++) {
+        const ph = drumAngle * 1.1 + i * 0.72;
+        const ox = Math.cos(ph) * (6 + (i % 3) * 4) - 2;
+        const oy = Math.abs(Math.sin(ph)) * 12 + 1;
+        ctx.fillStyle = i % 3 === 0 ? '#e3a634' : i % 3 === 1 ? '#b86c3a' : '#8596a6';
+        ctx.fillRect(ox - 2.6, oy - 2.6, 5.2, 5.2);
+      }
+
+      // Sight-glass curved specular sheen
+      ctx.strokeStyle = 'rgba(215, 240, 255, 0.32)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(-2, -2, 16, Math.PI * 1.05, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.restore();
+
+      // Sight-glass riveted brass bezel
+      ctx.beginPath();
+      ctx.arc(-18, 66, 20, 0, Math.PI * 2);
+      ctx.strokeStyle = drumSel ? '#f2c45a' : '#9c7220';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Animated V-belt linking top drive motor pulley to the density drum
+      ctx.save();
+      ctx.strokeStyle = '#181e24';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-26, 22);
+      ctx.lineTo(-34, 62);
+      ctx.moveTo(-10, 22);
+      ctx.lineTo(-2, 62);
+      ctx.stroke();
+      ctx.strokeStyle = '#536270';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.lineDashOffset = -drumAngle * 18;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Upper drive motor pulley
+      ctx.translate(-18, 22);
+      ctx.rotate(drumAngle * 2.1);
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fillStyle = '#4c5b6a';
+      ctx.fill();
+      ctx.strokeStyle = '#181e24';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(7, 0);
+      ctx.strokeStyle = '#d4a23c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
+      // Pneumatic shaker chute micro-vibration feed
+      const vibe = Math.sin(t * 28) * (0.8 + (state.drumDensity ?? 0.55) * 2.0);
+      ctx.fillStyle = '#465463';
+      ctx.strokeStyle = '#181e24';
+      ctx.lineWidth = 2;
+      ctx.fillRect(46, 54 + vibe, 26, 20);
+      ctx.strokeRect(46, 54 + vibe, 26, 20);
+
       drawGear(ctx, 26, 92, 19, 9, 4.5, -drumAngle * 1.35 + 0.3, '#8898a8', '#181d22', 4);
 
       // Selection / hover reticle for Density Drum
@@ -1298,12 +1379,28 @@
       ctx.textBaseline = 'middle';
       ctx.fillText('ORE MILL 02', -17, 2);
 
-      // Pair of giant interlocking counter-rotating machinery gears
+      // Triple-gear reduction train (mathematically meshed tooth ratios!)
       const sepSpeed = 0.7 + (state.sepTrim ?? 0.65) * 1.3;
       const sepSel = state.selectedMachine === 'separator';
       const sepHover = state.hoverMachine === 'separator';
-      drawGear(ctx, -38, 68, 31, 13, 6, t * sepSpeed, sepSel ? '#f2c45a' : '#d4a23c', '#181d22', 6);
-      drawGear(ctx, 12, 56, 22, 9, 5, -t * sepSpeed * 1.44 + 0.25, '#8fa2b2', '#181d22', 5);
+      drawGear(ctx, -40, 70, 32, 14, 6, t * sepSpeed, sepSel ? '#f2c45a' : '#d4a23c', '#181d22', 6);
+      drawGear(ctx, 10, 56, 22, 9, 5, -t * sepSpeed * (14 / 9) + 0.25, '#8fa2b2', '#181d22', 5);
+      drawGear(ctx, -12, 104, 15, 7, 3.8, -t * sepSpeed * (14 / 7) + 0.1, '#687988', '#181d22', 4);
+
+      // Pulsing magnetic field rings around separator gate when in AUTO MAG or PURE ORE
+      if (sepMode >= 1) {
+        const pulse = (t * 1.4) % 1;
+        ctx.save();
+        ctx.translate(22, 98);
+        ctx.beginPath();
+        ctx.arc(0, 0, 14 + pulse * 26, -0.7, 0.7);
+        ctx.strokeStyle = sepMode === 2
+          ? `rgba(244, 197, 66, ${(1 - pulse) * 0.68})`
+          : `rgba(108, 240, 191, ${(1 - pulse) * 0.58})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Pivoting Magnetic Ore Diverter Gate / Chute Vane
       const vaneAngle = sepMode === 0 ? -0.45 : sepMode === 1 ? 0 : 0.45;
@@ -1321,6 +1418,17 @@
       ctx.fillRect(0, -4, 30, 8);
       ctx.strokeRect(0, -4, 30, 8);
       ctx.restore();
+
+      // Animated cascading sorted ore stream dropping onto stockpile mound
+      for (let i = 0; i < 6; i++) {
+        const ph = (t * 1.8 + i * 0.17) % 1;
+        const dx = 48 + ph * 42 + Math.sin(i * 3.1) * 4;
+        const dy = 52 + ph * ph * 56;
+        ctx.fillStyle = sepMode === 2 ? '#ffdb6e' : sepMode === 1 ? '#d9982e' : '#7b8b9c';
+        ctx.beginPath();
+        ctx.arc(dx, dy, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Selection / hover reticle for Ore Separator
       if (sepSel || sepHover) {
@@ -1349,8 +1457,139 @@
     }
 
     drawPeripheralRingGear(ctx, state) {
-      // Subtle slow-turning ring gear teeth beneath the outer rim of the rotary deck
-      drawGear(ctx, 0, 0, WORLD_RADIUS + 34, 48, 9, state.theta * 0.12, '#3d4956', '#182028', 0);
+      const ringAngle = state.theta * 0.14;
+      // Outer heavy machined ring gear rotating beneath the elevated deck rim
+      drawGear(ctx, 0, 0, WORLD_RADIUS + 36, 56, 10, ringAngle, '#3a4654', '#161e26', 0);
+
+      // Four corner drive pinion motors meshing tightly with the outer ring gear
+      const pinionDist = WORLD_RADIUS + 50;
+      [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75].forEach((pa) => {
+        const px = Math.cos(pa) * pinionDist;
+        const py = Math.sin(pa) * pinionDist;
+        // Steel mounting plinth
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(pa);
+        ctx.fillStyle = '#252f3a';
+        ctx.strokeStyle = '#13191f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-22, -22, 46, 44, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Counter-rotating brass pinion gear meshed with 56-tooth outer ring
+        drawGear(ctx, px, py, 20, 10, 4.5, -ringAngle * 5.6 + 0.2, '#d4a23c', '#181e24', 4);
+      });
+    }
+
+    drawOuterCollectorRing(ctx, state, t) {
+      const rMid = WORLD_RADIUS - 7;
+      const scoopAngle = t * (state.centrifugeActive === false ? 0.08 : 0.28 + Math.abs(state.omega) * 0.08);
+      const sepMode = state.sepMode ?? 1;
+      const oreA = sepMode === 2 ? '#f4c542' : sepMode === 1 ? '#cf8b36' : '#7c8a96';
+      const oreB = sepMode === 2 ? '#ffdf85' : sepMode === 1 ? '#70879c' : '#58636d';
+
+      ctx.save();
+      // Subtle recessed collector channel band around rim
+      ctx.beginPath();
+      ctx.arc(0, 0, rMid, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(26, 33, 40, 0.34)';
+      ctx.lineWidth = 11;
+      ctx.stroke();
+
+      // Orbiting ore pellets & brass scraper paddles inside the outer collector ring
+      const slots = 24;
+      for (let i = 0; i < slots; i++) {
+        const a = scoopAngle + (i / slots) * Math.PI * 2;
+        const px = Math.cos(a) * rMid;
+        const py = Math.sin(a) * rMid;
+
+        // Scraper paddle every 3rd slot
+        if (i % 3 === 0) {
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(a);
+          ctx.fillStyle = '#d4a23c';
+          ctx.strokeStyle = '#181e24';
+          ctx.lineWidth = 1;
+          ctx.fillRect(-5, -2.2, 10, 4.4);
+          ctx.strokeRect(-5, -2.2, 10, 4.4);
+          ctx.restore();
+        } else {
+          // Sorted ore granule riding inside the collector trough
+          ctx.fillStyle = i % 2 === 0 ? oreA : oreB;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 4 Fixed cardinal discharge vacuum/chute nozzles mounted on outer deck collar
+      [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((na, idx) => {
+        const nx = Math.cos(na) * (WORLD_RADIUS + 8);
+        const ny = Math.sin(na) * (WORLD_RADIUS + 8);
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.rotate(na);
+        ctx.fillStyle = '#33404e';
+        ctx.strokeStyle = '#151b21';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-10, -10, 22, 20);
+        ctx.strokeRect(-10, -10, 22, 20);
+        // Active status strip
+        const active = Math.sin(t * 4 + idx * 1.5) > -0.1 && state.centrifugeActive !== false;
+        ctx.fillStyle = active ? '#6cf0bf' : '#d97714';
+        ctx.fillRect(4, -5, 5, 10);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    drawCentralDriveMachinery(ctx, state, t) {
+      // Recessed planetary gear ring housed inside the octagonal plinth
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, 52, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20, 26, 32, 0.72)';
+      ctx.fill();
+      ctx.strokeStyle = '#2d3742';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // 3 orbiting meshed brass planet gears turning around the central mast
+      const orbitA = state.theta * 0.35;
+      for (let i = 0; i < 3; i++) {
+        const pa = orbitA + (i / 3) * Math.PI * 2;
+        const px = Math.cos(pa) * 35;
+        const py = Math.sin(pa) * 35;
+        drawGear(ctx, px, py, 12, 8, 2.8, -state.theta * 1.4, '#c49635', '#181e24', 3);
+      }
+
+      // Twin miniature sight-glass density drum rings pulsing on plinth corners
+      const drumSpin = state.drumAngle ?? t;
+      [-40, 40].forEach((ox) => {
+        ctx.save();
+        ctx.translate(ox, 0);
+        ctx.rotate(drumSpin * 0.65);
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#1b242c';
+        ctx.fill();
+        ctx.strokeStyle = '#7b8c9e';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(4, 0);
+        ctx.strokeStyle = '#f2c45a';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      ctx.restore();
     }
 
     drawSnowflakes(ctx, t) {
@@ -1920,9 +2159,33 @@
       ctx.save();
       ctx.rotate(boomAngle);
 
+      // Boom arm drop shadow (tail counterweight through main sheave)
       ctx.fillStyle = 'rgba(18, 22, 26, 0.28)';
-      ctx.fillRect(-16 + 7, -14 + 9, SHEAVE_DIST + 26, 28);
+      ctx.fillRect(-52 + 7, -15 + 9, SHEAVE_DIST + 64, 30);
 
+      // Rear steel counterweight block (balances the spinning centrifuge arm!)
+      ctx.fillStyle = '#38434e';
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-54, -18, 30, 36, 5);
+      ctx.fill();
+      ctx.stroke();
+      // Amber counterweight hazard band
+      ctx.fillStyle = '#e6aa28';
+      ctx.fillRect(-51, -14, 7, 28);
+      ctx.fillStyle = '#1b2128';
+      ctx.font = '700 7px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.save();
+      ctx.translate(-35, 0);
+      ctx.rotate(-Math.PI * 0.5);
+      ctx.fillStyle = '#f3efe6';
+      ctx.fillText('4.2T', 0, 0);
+      ctx.restore();
+
+      // Main riveted steel lattice boom fork holding the dual sheaves
       ctx.fillStyle = '#2d353e';
       ctx.strokeStyle = '#14191e';
       ctx.lineWidth = 2.4;
@@ -1931,15 +2194,58 @@
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#1d2329';
-      ctx.fillRect(10, -5, 22, 10);
+      // Twin reciprocating hydraulic tension pistons flanking the boom base
+      const pistonExt = clamp(tension * 7, 0, 7) + (state.braking ? 2.5 : 0);
+      [-14, 14].forEach((py) => {
+        // Outer cylinder sleeve
+        ctx.fillStyle = '#475563';
+        ctx.fillRect(-16, py - 2.6, 16, 5.2);
+        // Chrome sliding piston rod
+        ctx.fillStyle = '#d6e2eb';
+        ctx.fillRect(-1 + pistonExt * 0.35, py - 1.3, 12, 2.6);
+      });
 
+      // Tension compression coil spring visibly compressing as load climbs!
+      const springComp = clamp(tension, 0, 1);
+      ctx.strokeStyle = isCrit ? '#ff6438' : isHot ? '#f2c45a' : '#8ea2b3';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const sStart = 8;
+      const sEnd = 28 - springComp * 7;
+      for (let i = 0; i <= 6; i++) {
+        const sx2 = lerp(sStart, sEnd, i / 6);
+        const sy2 = i % 2 === 0 ? -4.5 : 4.5;
+        if (i === 0) ctx.moveTo(sx2, 0);
+        else ctx.lineTo(sx2, sy2);
+      }
+      ctx.stroke();
+
+      // Internal cable line running from winch drum over deflector roller to main brass sheave
       ctx.beginPath();
       ctx.moveTo(0, -10);
       ctx.lineTo(SHEAVE_DIST, -SHEAVE_RADIUS * 0.65);
-      ctx.strokeStyle = '#6c7988';
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#7e8fa1';
+      ctx.lineWidth = 2.6;
       ctx.stroke();
+
+      // Inline brass deflector guide sheave
+      ctx.save();
+      ctx.translate(22, -7);
+      ctx.rotate(-state.sheaveAngle * 1.45);
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#c49635';
+      ctx.fill();
+      ctx.strokeStyle = '#1c180f';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.lineTo(4, 0);
+      ctx.strokeStyle = '#5c410d';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
 
       ctx.save();
       ctx.translate(SHEAVE_DIST, 0);
