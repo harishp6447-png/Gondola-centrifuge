@@ -104,6 +104,7 @@
       this.elCntRing0 = document.getElementById('cntRing0');
       this.elCntRing1 = document.getElementById('cntRing1');
       this.elCntRing2 = document.getElementById('cntRing2');
+      this.elMachAlignBadge = document.getElementById('machAlignBadge');
 
       this.elLevelBadge = document.getElementById('hudLevelBadge');
       this.elLevelName = document.getElementById('hudLevelName');
@@ -892,6 +893,10 @@
         oreTons: 0,
         purity: 84,
         spinForce: 0.65,
+        rhoFluid: 3.1,
+        collectorOffset: 0,
+        collectorFlashes: [0, 0, 0],
+        collectorFlashKinds: ['ok', 'ok', 'ok'],
         ores: [],
         oreCounts: { iron: 0, copper: 0, gold: 0, cobalt: 0, quartz: 0 },
         ringCounts: [0, 0, 0],
@@ -914,14 +919,14 @@
       if (!st || st.ores.length >= 42) return;
 
       const palette = [
-        { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0, density: 0.46, targetRing: 0, tag: 'Fe' },
-        { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4, density: 0.74, targetRing: 1, tag: 'Cu' },
-        { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2, density: 1.12, targetRing: 2, tag: 'Au' },
-        { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8, density: 0.80, targetRing: 1, tag: 'Co' },
-        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6, density: 0.32, targetRing: 0, tag: 'Qz' }
+        // Real relative specific gravity rho (g/cm³) drives Δρ = ρ_ore - ρ_fluid and Fc!
+        { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0, rho: 4.20, targetRing: 0, tag: 'Fe' },
+        { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4, rho: 6.30, targetRing: 1, tag: 'Cu' },
+        { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2, rho: 11.40, targetRing: 2, tag: 'Au' },
+        { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8, rho: 7.10, targetRing: 1, tag: 'Co' },
+        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6, rho: 2.65, targetRing: 0, tag: 'Qz' }
       ];
       const RING_RADII = [354, 366, 378];
-      // Weighted realistic mixed ore vein distribution
       const r = Math.random();
       const spec = r < 0.28 ? palette[0] : r < 0.52 ? palette[1] : r < 0.70 ? palette[2] : r < 0.86 ? palette[3] : palette[4];
 
@@ -941,7 +946,10 @@
         color: spec.color,
         hi: spec.hi,
         value: spec.value,
-        density: spec.density,
+        rho: spec.rho,
+        deltaRho: Math.max(0, spec.rho - st.rhoFluid),
+        fc: 0,
+        vr: 0,
         targetRing: spec.targetRing,
         currentRing: 0,
         ringRadius: preseed && stage === 'ring' ? RING_RADII[spec.targetRing] : 354,
@@ -960,6 +968,25 @@
 
     updateOres(st, dt, isAttract = false) {
       const RING_RADII = [354, 366, 378];
+
+      // Decay East collector gate visual flashes
+      for (let f = 0; f < 3; f++) {
+        if (st.collectorFlashes[f] > 0) {
+          st.collectorFlashes[f] = Math.max(0, st.collectorFlashes[f] - dt * 2.4);
+        }
+      }
+
+      // Density Drum controls fluid medium specific gravity rho_fluid (1.5 .. 5.2 g/cm³)
+      st.rhoFluid = 1.5 + st.drumDensity * 3.7;
+      // Separator trim physically pivots the 3-bay East collector manifold (-0.14 .. +0.14 rad)
+      st.collectorOffset = (st.sepTrim - 0.6) * 0.34;
+      const collectorAligned = Math.abs(st.collectorOffset) <= 0.085;
+
+      // Effective rotation speed omega (idle coasts gently at minimal speed)
+      const omegaEff = st.centrifugeActive ? Math.max(0.25, Math.abs(st.omega)) : 0.25;
+      const modeMagAssist = st.sepMode === 2 ? 1.16 : st.sepMode === 1 ? 1.0 : 0.72;
+      st.spinForce = clamp((omegaEff / 3.0) * 0.7 + st.drumDensity * 0.5, 0.08, 1.45);
+
       // Automatic spawning rate scales with Density Drum RPM
       const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
       this.oreSpawnAccum += dt;
@@ -967,11 +994,6 @@
         this.oreSpawnAccum = 0;
         this.spawnMixedOre(false, 0);
       }
-
-      // Compute live spin-driven centrifugal separation factor
-      const spinNorm = st.centrifugeActive ? clamp(Math.abs(st.omega) / 3.2, 0, 1.35) : 0.1;
-      const sepAssist = st.sepMode === 2 ? 0.08 : st.sepMode === 1 ? 0.0 : -0.14;
-      st.spinForce = clamp(spinNorm * 0.62 + st.drumDensity * 0.55 + sepAssist * 0.5, 0.08, 1.45);
 
       const inSpd = 0.28 + st.drumDensity * 0.38;
       const ringSpd = st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14;
@@ -995,44 +1017,67 @@
             o.u = 0;
             o.ringAngle = Math.PI;
             o.ringRadius = 354;
+            o.vr = 0;
             o.currentRing = 0;
           }
         } else if (o.stage === 'ring') {
           o.ringAngle += ringSpd * dt;
           o.u += ringSpd * 0.32 * dt;
 
-          // Physical spin-driven radial separation into designated ring (0=Inner, 1=Mid, 2=Outer)
-          const sepVal = o.density * st.spinForce * (0.9 + st.sepTrim * 0.22);
-          const destIdx = sepVal < 0.44 ? 0 : sepVal < 0.78 ? 1 : 2;
-          o.currentRing = destIdx;
-          o.destRadius = RING_RADII[destIdx];
-          o.ringRadius += (o.destRadius - o.ringRadius) * Math.min(1, dt * (2.6 + Math.abs(st.omega) * 0.75));
+          // Physical separation: Δρ = ρ_ore - ρ_fluid, Fc = max(0, Δρ) * ω² * (r/366) * k
+          o.deltaRho = o.rho - st.rhoFluid;
+          const netDensity = Math.max(0, o.deltaRho);
+          const magBoost = (o.type === 'cobalt' || o.type === 'iron') && st.sepMode >= 1 ? modeMagAssist : 1.0;
+          const fc = netDensity * omegaEff * omegaEff * (o.ringRadius / 366) * 0.042 * magBoost;
+          o.fc = fc;
 
-          // Discharge into East collector chute when full sweep completes
+          // Equilibrium radial displacement driven by Fc minus viscous buoyancy restoring force
+          const sepRatio = clamp((fc - 0.16) / 1.08, 0, 1);
+          const destR = 354 + sepRatio * 24;
+          o.destRadius = destR;
+
+          // Stokes-damped radial integration
+          const dragK = 3.2 + st.drumDensity * 1.4;
+          o.vr += ((destR - o.ringRadius) * 14 - o.vr * dragK) * dt;
+          o.ringRadius = clamp(o.ringRadius + o.vr * dt, 354, 378);
+
+          // Determine live collector ring index
+          o.currentRing = o.ringRadius < 360 ? 0 : o.ringRadius < 372 ? 1 : 2;
+
+          // Discharge into East 3-bay collector manifold!
           if (o.u >= 1) {
-            const matched = o.currentRing === o.targetRing;
+            const radialMatch = o.currentRing === o.targetRing;
+            const perfect = radialMatch && collectorAligned;
+            const bayIdx = o.currentRing;
+            st.collectorFlashes[bayIdx] = 1.0;
+            st.collectorFlashKinds[bayIdx] = perfect ? 'ok' : radialMatch ? 'align' : 'miss';
+
             if (!isAttract) {
               st.sortedTotal += 1;
-              st.ringCounts[o.currentRing] = (st.ringCounts[o.currentRing] || 0) + 1;
-              if (matched) {
+              st.ringCounts[bayIdx] = (st.ringCounts[bayIdx] || 0) + 1;
+              const bx = Math.cos(o.ringAngle) * o.ringRadius;
+              const by = Math.sin(o.ringAngle) * o.ringRadius;
+
+              if (perfect) {
                 st.sortedCorrect += 1;
-                this.spawnParticles(
-                  Math.cos(o.ringAngle) * o.ringRadius,
-                  Math.sin(o.ringAngle) * o.ringRadius,
-                  4,
-                  o.hi,
-                  72,
-                  2.4,
-                  0.32
-                );
+                this.spawnParticles(bx, by, 5, o.hi, 78, 2.5, 0.34);
                 if (o.type === 'gold') {
-                  this.addCallout(340, -18, '+Au', '#ffe57a');
+                  this.addCallout(338, -20, `+${o.tag} OK`, '#ffe57a');
+                }
+              } else if (radialMatch && !collectorAligned) {
+                this.spawnParticles(bx, by, 3, '#f2c45a', 60, 2.0, 0.25);
+                if (Math.random() < 0.3) this.addCallout(338, -14, 'ALIGN!', '#f2c45a');
+              } else {
+                this.spawnParticles(bx, by, 4, '#ff6852', 68, 2.1, 0.28);
+                if (Math.random() < 0.32) {
+                  const cue = o.currentRing < o.targetRing ? 'LOW G' : 'OVER G';
+                  this.addCallout(338, -14, cue, '#ff8e78');
                 }
               }
             }
             o.stage = 'upperOut';
             o.u = 0;
-            o.sorted = matched;
+            o.sorted = perfect;
             o.lane = (Math.random() - 0.5) * 9;
           }
         } else if (o.stage === 'upperOut') {
@@ -1047,7 +1092,7 @@
           o.u += outSpd * 0.88 * dt;
           if (o.u >= 1) {
             if (!isAttract) {
-              const matchBoost = o.sorted ? 1.25 : 0.6;
+              const matchBoost = o.sorted ? 1.3 : 0.55;
               st.oreTons += o.value * 0.14 * matchBoost;
               if (st.oreCounts[o.type] !== undefined) st.oreCounts[o.type] += 1;
             }
@@ -1145,6 +1190,11 @@
         this.elCntRing0.textContent = String(st.ringCounts[0] || 0);
         this.elCntRing1.textContent = String(st.ringCounts[1] || 0);
         this.elCntRing2.textContent = String(st.ringCounts[2] || 0);
+      }
+      if (this.elMachAlignBadge) {
+        const aligned = Math.abs(st.collectorOffset || 0) <= 0.085;
+        this.elMachAlignBadge.textContent = aligned ? 'ALIGN' : 'SHIFT';
+        this.elMachAlignBadge.className = 'align-badge ' + (aligned ? 'ok' : 'warn');
       }
     }
 

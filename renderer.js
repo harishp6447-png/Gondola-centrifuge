@@ -1597,7 +1597,7 @@
         }
       });
 
-      // Live entity-based mixed ores swirling & migrating radially into their designated ring!
+      // Live entity-based mixed ores swirling & migrating radially under real Fc & delta-rho!
       const ores = state.ores;
       if (ores && ores.length) {
         for (let i = 0; i < ores.length; i++) {
@@ -1606,16 +1606,17 @@
           const p = this.getOreWorldPos(o);
           const matched = o.currentRing === o.targetRing;
 
-          // Subtle radial drift streak when actively separating between rings
-          if (Math.abs((o.ringRadius ?? 354) - (o.destRadius ?? 354)) > 1.2) {
+          // Diegetic radial Centrifugal Force (Fc) vector arrow when migrating radially
+          const fcNorm = clamp((o.fc ?? 0) / 1.4, 0, 1);
+          if (fcNorm > 0.12) {
+            const vecLen = 5 + fcNorm * 11;
+            const ax = p.x + Math.cos(o.ringAngle) * vecLen;
+            const ay = p.y + Math.sin(o.ringAngle) * vecLen;
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
-            ctx.lineTo(
-              Math.cos(o.ringAngle - 0.04) * (o.ringRadius - Math.sign(o.destRadius - o.ringRadius) * 6),
-              Math.sin(o.ringAngle - 0.04) * (o.ringRadius - Math.sign(o.destRadius - o.ringRadius) * 6)
-            );
-            ctx.strokeStyle = o.hi;
-            ctx.lineWidth = 2;
+            ctx.lineTo(ax, ay);
+            ctx.strokeStyle = matched ? 'rgba(108, 240, 191, 0.78)' : 'rgba(255, 198, 92, 0.72)';
+            ctx.lineWidth = 1.8;
             ctx.stroke();
           }
 
@@ -1623,8 +1624,55 @@
         }
       }
 
-      // 4 Fixed cardinal discharge nozzles + East 3-lamp ring-match indicator
-      [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((na, idx) => {
+      // 3-Bay East Collector Intake Manifold (slides smoothly with collectorOffset / sepTrim!)
+      const cOff = state.collectorOffset ?? 0;
+      const aligned = Math.abs(cOff) <= 0.085;
+      const flashes = state.collectorFlashes || [0, 0, 0];
+      const flashKinds = state.collectorFlashKinds || ['ok', 'ok', 'ok'];
+      const bays = [
+        { r: 354, baseAng: -0.18 + cOff, color: '#89b2b8', label: 'A' },
+        { r: 366, baseAng: 0.0 + cOff, color: '#d46e38', label: 'B' },
+        { r: 378, baseAng: 0.18 + cOff, color: '#f2c45a', label: 'C' }
+      ];
+
+      bays.forEach((bay, idx) => {
+        const bx = Math.cos(bay.baseAng) * bay.r;
+        const by = Math.sin(bay.baseAng) * bay.r;
+        const fl = flashes[idx] || 0;
+        const flCol = flashKinds[idx] === 'miss' ? '#ff4e3b' : flashKinds[idx] === 'align' ? '#f2c45a' : '#6cf0bf';
+
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(bay.baseAng);
+
+        if (fl > 0.02) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 11 + (1 - fl) * 14, 0, Math.PI * 2);
+          ctx.strokeStyle = flCol;
+          ctx.globalAlpha = fl;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.fillStyle = fl > 0.15 ? flCol : '#232c35';
+        ctx.strokeStyle = aligned ? bay.color : '#e99a1c';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-8, -7, 16, 14, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '800 8px "JetBrains Mono", monospace';
+        ctx.fillStyle = fl > 0.15 ? '#12181f' : bay.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(bay.label, 0, 0.5);
+        ctx.restore();
+      });
+
+      // Cardinal fixed discharge anchor housings (N, S, W)
+      [Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((na, idx) => {
         const nx = Math.cos(na) * (WORLD_RADIUS + 8);
         const ny = Math.sin(na) * (WORLD_RADIUS + 8);
         ctx.save();
@@ -1641,7 +1689,24 @@
         ctx.restore();
       });
 
-      // Tiny painted ring labels tucked cleanly along the upper edge of the collector deck
+      // Live Fluid Density (rho_f) readout badge beside West feed nozzle
+      const rhoFluid = state.rhoFluid ?? 3.1;
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 26, 32, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(-348, -14, 70, 22, 5);
+      ctx.fill();
+      ctx.strokeStyle = '#f2c45a';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.font = '700 9.5px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#f2c45a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`ρf ${rhoFluid.toFixed(1)}`, -313, -3);
+      ctx.restore();
+
+      // Tiny painted ring labels tucked cleanly along the bottom edge of the collector deck
       ctx.font = '700 8.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
