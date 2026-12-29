@@ -2058,3 +2058,61 @@ body {
   .mech-btn.mech-brake { height: 40px; min-width: 82px; }
   .live-banner { top: 58px; }
 }
+
+/* ======================== BUTTON HOVER & CLICK ANIMATIONS ======================== */
+.icon-btn,
+.btn-primary,
+.btn-secondary,
+.btn-ghost,
+.menu-hero-btn,
+.menu-tile-btn,
+.audio-pill-btn,
+.mach-btn,
+.level-card {
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.16s ease,
+              filter 0.14s ease,
+              border-color 0.14s ease;
+  will-change: transform;
+}
+
+.icon-btn:hover,
+.btn-primary:hover,
+.btn-secondary:hover,
+.btn-ghost:hover,
+.menu-hero-btn:hover,
+.menu-tile-btn:hover,
+.audio-pill-btn:hover,
+.mach-btn:hover,
+.level-card:hover {
+  transform: translateY(-2px) scale(1.03);
+  filter: brightness(1.08);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+
+.icon-btn:active,
+.btn-primary:active,
+.btn-secondary:active,
+.btn-ghost:active,
+.menu-hero-btn:active,
+.menu-tile-btn:active,
+.audio-pill-btn:active,
+.mach-btn:active,
+.level-card:active {
+  transform: translateY(1px) scale(0.95);
+  filter: brightness(0.96);
+  transition-duration: 0.06s;
+}
+
+.icon-btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ghost:focus-visible,
+.menu-hero-btn:focus-visible,
+.menu-tile-btn:focus-visible,
+.audio-pill-btn:focus-visible,
+.mach-btn:focus-visible,
+.level-card:focus-visible {
+  outline: 2px solid #1ea87a;
+  outline-offset: 2px;
+}
