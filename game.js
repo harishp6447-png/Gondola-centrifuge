@@ -1331,6 +1331,7 @@
           const inLabel = st.beltDirs.upperIn > 0 ? 'FWD ▸' : '◂ REV';
           const outLabel = st.beltDirs.upperOut > 0 ? 'FWD ▸' : '◂ REV';
           this.sound.playClang(0.45);
+          this.sound.playReversal();
           this.addCallout(-470, -10, `STORM ${inLabel}`, '#ff9f43');
           this.addCallout(472, -16, `STORM ${outLabel}`, '#ff9f43');
           this.showBanner(`⚠ BELTS REVERSED (${inLabel} / ${outLabel})`, 'danger', 2.4);
@@ -1625,6 +1626,7 @@
           const outLabel = st.beltDirs.upperOut > 0 ? 'FWD ▸' : '◂ REV';
 
           this.sound.playClang(0.55);
+          this.sound.playReversal();
           this.sound.playLockTick(0.95);
           this.addCallout(-470, -10, `AUTO ${inLabel}`, '#ff9f43');
           this.addCallout(472, -16, `AUTO ${outLabel}`, '#ff9f43');
@@ -1660,6 +1662,7 @@
       const names = ['RAW SLAG', 'AUTO MAG', 'PURE ORE'];
       const colors = ['#b8c4cf', '#6cf0bf', '#ffdf78'];
       this.sound.playLockTick(this.state.sepMode * 0.45);
+      this.sound.playOreSort(this.state.sepMode / 2);
       this.addCallout(544, -22, names[this.state.sepMode], colors[this.state.sepMode]);
       this.showBanner(`SEPARATOR MODE: ${names[this.state.sepMode]}`, this.state.sepMode === 2 ? 'ok' : '', 1.6);
       this.syncMachineryUI();

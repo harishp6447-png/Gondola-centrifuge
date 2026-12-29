@@ -626,17 +626,18 @@
       osc.stop(now + 0.6);
     }
 
-    playOreSeparate(tier = 1) {
+    // Ore separation chime (crystalline mineral clink scaled by density tier)
+    playOreSort(tier = 0.5) {
       if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
       const now = this.ctx.currentTime;
-      const base = 520 + (tier % 5) * 110;
+      const baseFreq = 620 + Math.max(0, Math.min(1, tier)) * 520;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(base, now);
-      osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.09);
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.18, now + 0.08);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.16, now + 0.012);
+      gain.gain.linearRampToValueAtTime(0.11, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(gain);
       gain.connect(this.sfxGain);
@@ -644,83 +645,65 @@
       osc.stop(now + 0.17);
     }
 
-    playConveyorTick(speed = 1) {
+    // Mechanical gear / conveyor ratchet click
+    playGearClack(intensity = 0.6) {
+      if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(68, now + 0.045);
+      gain.gain.setValueAtTime(0.09 * Math.max(0.2, Math.min(1, intensity)), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+
+    // Conveyor belt / cable sway creak whoosh
+    playCableSway(strength = 0.5) {
       if (!this.unlocked || !this.ctx || !this.sfxEnabled || !this.noiseBuf) return;
       const now = this.ctx.currentTime;
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuf;
       const bpf = this.ctx.createBiquadFilter();
       bpf.type = 'bandpass';
-      bpf.frequency.value = 1100 + Math.min(800, speed * 260);
-      bpf.Q.value = 2.4;
+      bpf.frequency.setValueAtTime(280, now);
+      bpf.frequency.exponentialRampToValueAtTime(520, now + 0.18);
+      bpf.Q.value = 3.2;
       const gain = this.ctx.createGain();
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      const amp = 0.08 * Math.max(0.2, Math.min(1, strength));
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(amp, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
       src.connect(bpf);
       bpf.connect(gain);
       gain.connect(this.sfxGain);
       src.start(now);
-      src.stop(now + 0.04);
+      src.stop(now + 0.3);
     }
 
-    playGearShift() {
+    // Conveyor & machinery direction reversal alarm/clunk
+    playReversal() {
       if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
       const now = this.ctx.currentTime;
-      for (let i = 0; i < 2; i++) {
-        const t = now + i * 0.048;
+      [420, 280].forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(i === 0 ? 180 : 128, t);
-        osc.frequency.exponentialRampToValueAtTime(64, t + 0.04);
-        gain.gain.setValueAtTime(0.12, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.type = 'triangle';
+        const t = now + i * 0.1;
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.72, t + 0.12);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.18, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
         osc.connect(gain);
         gain.connect(this.sfxGain);
         osc.start(t);
-        osc.stop(t + 0.055);
-      }
-    }
-
-    playCableSway(intensity = 1) {
-      if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
-      const now = this.ctx.currentTime;
-      const amp = Math.max(0.03, Math.min(0.18, intensity * 0.1));
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(92, now);
-      osc.frequency.linearRampToValueAtTime(118 + intensity * 24, now + 0.14);
-      osc.frequency.linearRampToValueAtTime(84, now + 0.34);
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(amp, now + 0.08);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start(now);
-      osc.stop(now + 0.38);
-    }
-
-    playDirectionReverse() {
-      if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const flt = this.ctx.createBiquadFilter();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(340, now);
-      osc.frequency.exponentialRampToValueAtTime(140, now + 0.12);
-      osc.frequency.exponentialRampToValueAtTime(420, now + 0.28);
-      flt.type = 'lowpass';
-      flt.frequency.value = 1200;
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.15, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
-      osc.connect(flt);
-      flt.connect(gain);
-      gain.connect(this.sfxGain);
-      osc.start(now);
-      osc.stop(now + 0.33);
+        osc.stop(t + 0.2);
+      });
     }
   }
 
