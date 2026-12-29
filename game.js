@@ -1919,6 +1919,11 @@
 
       if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
 
+      if (window.Achievements) {
+        const allDone = this.progress.completedStages.every(Boolean);
+        window.Achievements.checkOnComplete(st, lv, allDone);
+      }
+
       this.elBtnNextLevel.textContent = isFinal ? 'FINISH & MENU' : 'NEXT LEVEL';
       this.elCompleteOverlay.classList.remove('hidden');
       this.elBanner.classList.add('hidden');
