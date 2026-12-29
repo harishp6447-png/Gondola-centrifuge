@@ -1675,6 +1675,52 @@
       drawCrossBelt(345, -135, 456, -188, crossDir, '#8f84b5', '#2aa86e');
       drawCrossBelt(546, -102, 546, -42, 1, '#c4d2e0', '#e6b42e');
 
+      // 2b) Level 5 Split Overhead Y-Conveyor Branch (CRUSHER 01 -> RIG B Direct Split Feed!)
+      if (state.level?.splitConveyors) {
+        // High-altitude split feed spanning cleanly behind the upper skyline arc
+        const sPts = [
+          [-520, -48],
+          [-260, -398],
+          [160, -398],
+          [446, -248]
+        ];
+        for (let s = 0; s < sPts.length - 1; s++) {
+          const [x1, y1] = sPts[s];
+          const [x2, y2] = sPts[s + 1];
+          drawCrossBelt(x1, y1, x2, y2, crossDir, '#e6b42e', '#5c524a');
+        }
+        // Oscillating Y-Splitter Diverter Gate above CRUSHER 01
+        ctx.save();
+        ctx.translate(-520, -48);
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fillStyle = '#242d36';
+        ctx.fill();
+        ctx.strokeStyle = '#ffe066';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.rotate(Math.sin(t * 2.4) * 0.42);
+        ctx.fillStyle = '#f4581e';
+        ctx.fillRect(-2, -16, 4, 24);
+        ctx.restore();
+
+        // Compact floating overhead badge
+        ctx.save();
+        ctx.fillStyle = 'rgba(20, 26, 32, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(-84, -426, 108, 18, 5);
+        ctx.fill();
+        ctx.strokeStyle = crossDir > 0 ? '#6cf0bf' : '#ffb86c';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.font = '800 8.5px "JetBrains Mono", monospace';
+        ctx.fillStyle = crossDir > 0 ? '#6cf0bf' : '#ffb86c';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(crossDir > 0 ? 'SPLIT LINE ▸' : '◂ SPLIT LINE', -30, -417);
+        ctx.restore();
+      }
+
       // 3) Rig B Elevated Platform, Outer Gear & Separate 3 Collector Rings
       ctx.save();
       ctx.translate(bx, by);
@@ -1769,9 +1815,20 @@
       ctx.fill();
 
       // Floating label badge
+      const isDualTarget = !!state.level?.dualTargetMode;
+      if (isDualTarget) {
+        // Dual-target pulsing lock ring around Rig B
+        ctx.beginPath();
+        ctx.arc(0, 0, br + 13, 0, Math.PI * 2);
+        ctx.strokeStyle = syncPct >= 82 ? 'rgba(108, 240, 191, 0.85)' : 'rgba(255, 110, 66, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = 'rgba(20, 26, 32, 0.9)';
       ctx.beginPath();
-      ctx.roundRect(-48, -br - 32, 96, 20, 6);
+      ctx.roundRect(-54, -br - 34, 108, 21, 6);
       ctx.fill();
       ctx.strokeStyle = syncPct >= 82 ? '#6cf0bf' : '#f2c45a';
       ctx.lineWidth = 1.5;
@@ -1780,7 +1837,7 @@
       ctx.fillStyle = syncPct >= 82 ? '#6cf0bf' : '#ffe070';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`RIG B · ${syncPct}%`, 0, -br - 22);
+      ctx.fillText(isDualTarget ? `TGT B · ${syncPct}%` : `RIG B · ${syncPct}%`, 0, -br - 23.5);
 
       ctx.restore();
     }

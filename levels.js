@@ -261,59 +261,72 @@
     {
       id: 5,
       code: 'L5',
-      name: 'Mach-G Cert',
-      shortName: 'Mach-G',
-      banner: 'Pass gates, hit 3.8G+, then brake to a safe dock!',
-      parTime: 44,
-      maxTime3Star: 34,
+      name: 'Apex Foundry',
+      shortName: 'Apex Final',
+      banner: '75s finale · Dual-target rigs, split conveyors, fierce winds & rapid reversals!',
+      dualCentrifuge: true,
+      dualTargetMode: true,
+      splitConveyors: true,
+      complexConveyors: true,
+      extraOres: true,
+      complexOres: true,
+      maxOres: 72,
+      conveyorSpeedMult: 1.95,
+      autoBeltInterval: 5.5,
+      swayFactor: 2.15,
+      cableInstability: 1.15,
+      timeLimit: 75,
+      parTime: 56,
+      maxTime3Star: 42,
       hull: 3,
       startRadius: 180,
       startAngle: -90 * DEG,
-      startOmega: 0.85,
+      startOmega: 0.9,
       minRadius: 68,
       maxRadius: 335,
-      tensionLimitG: 6.2,
+      tensionLimitG: 6.3,
       heatRate: 0.58,
       coolRate: 0.52,
-      motorTorque: 2.75,
+      motorTorque: 2.85,
       dragCoeff: 0.08,
-      winchMaxSpeed: 225,
+      winchMaxSpeed: 230,
       theme: {
-        deckA: '#d8d4cd',
-        deckB: '#bdb8ae',
+        deckA: '#d6d0cb',
+        deckB: '#b9b1aa',
         accent: '#d93829',
-        ringTint: 'rgba(58, 36, 34, 0.16)',
-        skyBg: '#aba59d'
+        ringTint: 'rgba(64, 34, 32, 0.17)',
+        skyBg: '#847b78'
       },
       objectives: [
-        { type: 'gate', radius: 132, angle: -25 * DEG, halfWidth: 30, arcSpan: 36 * DEG, minG: 1.2, label: 'SYNC 1' },
-        { type: 'beacon', radius: 294, angle: 95 * DEG, radiusTol: 34, label: 'SYNC 2' },
-        { type: 'hold', radius: 205, halfWidth: 34, minG: 3.6, maxG: 5.4, holdDuration: 2.8, label: '3.6–5.4G' },
-        { type: 'gate', radius: 122, angle: 165 * DEG, halfWidth: 30, arcSpan: 38 * DEG, minG: 1.8, label: 'WHIP' },
-        { type: 'dock', radius: 245, angle: -90 * DEG, halfWidth: 38, arcSpan: 38 * DEG, maxG: 0.95, holdDuration: 1.15, label: 'DOCK <0.95G' }
+        { type: 'gate', radius: 132, angle: -25 * DEG, halfWidth: 32, arcSpan: 38 * DEG, minG: 1.3, label: 'SYNC 1' },
+        { type: 'beacon', radius: 294, angle: 95 * DEG, radiusTol: 34, label: 'SPLIT B2' },
+        { type: 'hold', radius: 252, halfWidth: 36, minG: 2.4, maxG: 3.8, holdDuration: 2.4, label: 'DUAL 2.4–3.8G' },
+        { type: 'hold', radius: 202, halfWidth: 34, minG: 3.7, maxG: 5.4, holdDuration: 2.8, label: 'APEX 3.7–5.4G' },
+        { type: 'gate', radius: 124, angle: 165 * DEG, halfWidth: 32, arcSpan: 40 * DEG, minG: 1.8, label: 'WHIP' },
+        { type: 'dock', radius: 245, angle: -90 * DEG, halfWidth: 38, arcSpan: 40 * DEG, maxG: 0.92, holdDuration: 1.25, label: 'DOCK <0.9G' }
       ],
       pylons: [
         { radius: 262, angle: 18 * DEG, size: 18 },
         { radius: 145, angle: -135 * DEG, size: 18 }
       ],
       booms: [
-        // Inner and outer sweeping counter-arms leave the middle Mach-G hold & dock lane clean yet thrilling
-        { innerR: 88, outerR: 148, width: 14, angle: 90 * DEG, omega: 0.78 },
-        { innerR: 268, outerR: 326, width: 15, angle: -85 * DEG, omega: -0.92 }
+        { innerR: 88, outerR: 148, width: 14, angle: 90 * DEG, omega: 0.82 },
+        { innerR: 268, outerR: 326, width: 15, angle: -85 * DEG, omega: -0.96 }
       ],
       steamVents: [
-        { angle: -10 * DEG, innerR: 170, outerR: 340, halfArc: 12 * DEG, period: 5.8, phase: 1.2, activeDuration: 1.25, telegraph: 1.0 }
+        { angle: -10 * DEG, innerR: 170, outerR: 340, halfArc: 12 * DEG, period: 5.4, phase: 1.2, activeDuration: 1.25, telegraph: 1.0 }
       ],
       arcs: [
-        { radius: 196, angle: 180 * DEG, arcSpan: 24 * DEG, period: 4.4, phase: 0.4, activeDuration: 1.35, telegraph: 0.9 }
+        { radius: 196, angle: 180 * DEG, arcSpan: 24 * DEG, period: 4.2, phase: 0.4, activeDuration: 1.35, telegraph: 0.9 }
       ],
       wind: {
-        basePeriod: 8.2,
-        gustDuration: 2.6,
-        strength: 0.9,
+        basePeriod: 4.4,
+        gustDuration: 2.8,
+        strength: 2.25,
+        steady: 0.52,
         angleBase: -15 * DEG
       },
-      dock: { radius: 245, angle: -90 * DEG, halfWidth: 38, arcSpan: 38 * DEG }
+      dock: { radius: 245, angle: -90 * DEG, halfWidth: 38, arcSpan: 40 * DEG }
     }
   ];
 })();
