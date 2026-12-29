@@ -599,11 +599,23 @@
 
     <!-- ======================== FAILURE OVERLAY ======================== -->
     <section id="failOverlay" class="overlay hidden">
-      <div class="overlay-card compact-card fail-card modal-pop">
-        <div id="failEyebrow" class="title-eyebrow fail-accent">RIG FAULT</div>
-        <h2 id="failTitle" class="modal-title">CABLE SNAPPED</h2>
+      <div class="overlay-card compact-card fail-card modal-pop gameover-card">
+        <div id="failEyebrow" class="title-eyebrow fail-accent">⚠ RIG FAULT</div>
+        <h2 id="failTitle" class="modal-title gameover-title">GAME OVER</h2>
         <p id="failReason" class="modal-note">Centrifugal load exceeded sheave rating.</p>
-        <div class="stats-grid">
+        <div class="stats-grid congrats-stats">
+          <div class="stat-box">
+            <span class="stat-label">FAILED OBJ</span>
+            <span id="failObjectives" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TIME LEFT</span>
+            <span id="failTimeLeft" class="stat-val">0.0s</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SEPARATED</span>
+            <span id="failOres" class="stat-val">0</span>
+          </div>
           <div class="stat-box">
             <span class="stat-label">PROGRESS</span>
             <span id="failProgress" class="stat-val">0 / 5</span>
@@ -613,12 +625,12 @@
             <span id="failPeakG" class="stat-val">0.0G</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">TIME</span>
+            <span class="stat-label">ELAPSED</span>
             <span id="failTime" class="stat-val">00.0s</span>
           </div>
         </div>
         <div class="modal-actions">
-          <button id="btnRetry" class="cta-btn cta-primary" type="button">RETRY (R)</button>
+          <button id="btnRetry" class="cta-btn cta-primary" type="button">TRY AGAIN</button>
           <button id="btnFailMenu" class="cta-btn cta-ghost" type="button">MAIN MENU</button>
         </div>
       </div>

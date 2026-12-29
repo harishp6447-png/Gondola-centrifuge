@@ -1929,8 +1929,16 @@
       this.sound.updateLoops({ active: false });
       this.sound.playDefeat();
       const st = this.state;
-      this.elFailTitle.textContent = title;
+      this.elFailTitle.textContent = title ? `GAME OVER — ${title}` : 'GAME OVER';
       this.elFailReason.textContent = reason;
+      const failedCount = Math.max(0, st.objectives.length - st.objectiveIndex);
+      const timeLeft = st.level.timeLimit ? `${Math.max(0, st.level.timeLimit - st.elapsed).toFixed(1)}s` : '∞';
+      const elFailObj = document.getElementById('failObjectives');
+      if (elFailObj) elFailObj.textContent = `${failedCount}`;
+      const elFailTL = document.getElementById('failTimeLeft');
+      if (elFailTL) elFailTL.textContent = timeLeft;
+      const elFailOres = document.getElementById('failOres');
+      if (elFailOres) elFailOres.textContent = `${st.sortedCorrect || st.sortedTotal || 0}`;
       this.elFailProgress.textContent = `${st.objectiveIndex} / ${st.objectives.length}`;
       this.elFailPeakG.textContent = `${st.peakG.toFixed(1)}G`;
       this.elFailTime.textContent = `${st.elapsed.toFixed(1)}s`;
