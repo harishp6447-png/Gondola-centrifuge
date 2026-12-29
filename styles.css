@@ -723,41 +723,53 @@ body {
   box-shadow: 0 1px 0 var(--steel-900);
 }
 
-/* Rich Level Selection Cards */
+/* Rich Interactive 5-Level Selection Screen */
+.levels-card {
+  max-width: 820px;
+}
+
+.status-score {
+  color: #165e45;
+  background: rgba(30, 168, 122, 0.14);
+  border-color: rgba(30, 168, 122, 0.42);
+}
+
 .level-select-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
+  text-align: left;
 }
 
 .level-tile {
   appearance: none;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  gap: 6px;
-  padding: 12px 8px 10px;
-  border-radius: 12px;
+  gap: 7px;
+  padding: 12px 13px 10px;
+  border-radius: 13px;
   border: 2px solid var(--steel-900);
-  background: #e7e1d5;
+  background: linear-gradient(180deg, #faf7f0 0%, #e7e1d5 100%);
   color: var(--steel-900);
   cursor: pointer;
   box-shadow: 0 3.5px 0 var(--steel-900);
-  transition: transform 0.09s ease, background 0.12s ease, box-shadow 0.09s ease;
+  transition: transform 0.1s ease, background 0.14s ease, box-shadow 0.1s ease, border-color 0.14s ease;
+  text-align: left;
 }
 
 .level-tile:hover:not(:disabled) {
-  background: #fff9ee;
+  background: linear-gradient(180deg, #ffffff 0%, #f5efe2 100%);
   transform: translateY(-2px);
   box-shadow: 0 5.5px 0 var(--steel-900);
 }
 
 .level-tile.selected {
-  background: #fff2d6;
+  background: linear-gradient(180deg, #fffaf0 0%, #ffeec9 100%);
   border-color: var(--orange-dark);
-  box-shadow: 0 3.5px 0 var(--orange-dark);
+  box-shadow: 0 4px 0 var(--orange-dark);
 }
 
 .level-tile:active:not(:disabled) {
@@ -766,10 +778,25 @@ body {
 }
 
 .level-tile:disabled {
-  opacity: 0.45;
+  opacity: 0.62;
   cursor: not-allowed;
-  box-shadow: none;
+  background: #dcd7cc;
   border-style: dashed;
+  border-color: #6b727a;
+  box-shadow: none;
+}
+
+.tile-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tile-code-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .tile-num {
@@ -778,7 +805,7 @@ body {
   font-weight: 700;
   background: var(--steel-900);
   color: #f3efe6;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 5px;
 }
 
@@ -786,25 +813,113 @@ body {
   background: var(--orange-dark);
 }
 
-.tile-name {
-  font-size: 16px;
+.tile-lock-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
   font-weight: 800;
-  line-height: 1.05;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(30, 168, 122, 0.16);
+  color: #11664a;
+  border: 1px solid rgba(30, 168, 122, 0.42);
+}
+
+.tile-lock-badge.locked {
+  background: rgba(29, 35, 41, 0.12);
+  color: #4b5561;
+  border-color: rgba(29, 35, 41, 0.22);
+}
+
+.tile-diff-badge {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: #fff;
+}
+
+.diff-easy { background: #1ea87a; }
+.diff-medium { background: #d49419; color: #1b1404; }
+.diff-hard { background: #e8621c; }
+.diff-expert { background: #c93326; }
+.diff-extreme { background: #5a2b82; }
+
+.tile-name {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
   letter-spacing: 0.03em;
   text-transform: uppercase;
+  color: var(--steel-900);
+}
+
+.tile-desc {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.22;
+  color: #48525d;
+  min-height: 33px;
+}
+
+.tile-stats-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(29, 35, 41, 0.12);
+}
+
+.tile-score-box {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.05;
+}
+
+.tile-score-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--steel-900);
 }
 
 .tile-meta {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--steel-500);
 }
 
 .tile-stars {
-  font-size: 14px;
-  letter-spacing: 2px;
+  font-size: 15px;
+  letter-spacing: 1.5px;
   color: #d19318;
   min-height: 16px;
+}
+
+.level-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1.5px solid rgba(29, 35, 41, 0.14);
+}
+
+.selected-summary {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--steel-700);
+  letter-spacing: 0.05em;
+}
+
+.inline-actions {
+  margin-top: 0 !important;
 }
 
 /* Instructions / Field Manual */

@@ -146,6 +146,9 @@
       // Level select
       this.elLevelGrid = document.getElementById('levelGrid');
       this.elTotalStars = document.getElementById('totalStarsLabel');
+      this.elTotalScore = document.getElementById('totalScoreLabel');
+      this.elSelectedLevelSummary = document.getElementById('selectedLevelSummary');
+      this.elBtnLaunchSelected = document.getElementById('btnLaunchSelected');
 
       // HUD audio icons
       this.elIconSoundOn = document.getElementById('iconSoundOn');
@@ -556,7 +559,8 @@
         this.progress = {
           highestUnlocked: 1,
           stars: [0, 0, 0, 0, 0],
-          bestTimes: [null, null, null, null, null]
+          bestTimes: [null, null, null, null, null],
+          bestScores: [0, 0, 0, 0, 0]
         };
         this.saveProgress();
         this.selectedLevelIdx = 0;
@@ -709,14 +713,16 @@
           return {
             highestUnlocked: clamp(parsed.highestUnlocked || 1, 1, this.levels.length),
             stars: Array.isArray(parsed.stars) ? parsed.stars : [0, 0, 0, 0, 0],
-            bestTimes: Array.isArray(parsed.bestTimes) ? parsed.bestTimes : [null, null, null, null, null]
+            bestTimes: Array.isArray(parsed.bestTimes) ? parsed.bestTimes : [null, null, null, null, null],
+            bestScores: Array.isArray(parsed.bestScores) ? parsed.bestScores : [0, 0, 0, 0, 0]
           };
         }
       } catch (_) {}
       return {
         highestUnlocked: 1,
         stars: [0, 0, 0, 0, 0],
-        bestTimes: [null, null, null, null, null]
+        bestTimes: [null, null, null, null, null],
+        bestScores: [0, 0, 0, 0, 0]
       };
     }
 
@@ -815,22 +821,48 @@
     renderLevelGrid() {
       this.elLevelGrid.innerHTML = '';
       let totalStars = 0;
+      let totalScore = 0;
+      const diffClasses = ['diff-easy', 'diff-medium', 'diff-hard', 'diff-expert', 'diff-extreme'];
+
       this.levels.forEach((lv, idx) => {
         const unlocked = idx + 1 <= this.progress.highestUnlocked;
         const stars = this.progress.stars[idx] || 0;
-        const best = this.progress.bestTimes[idx];
+        const bestTime = this.progress.bestTimes[idx];
+        const bestScore = this.progress.bestScores[idx] || 0;
         totalStars += stars;
+        totalScore += bestScore;
+
+        const diffText = lv.difficulty || 'NORMAL';
+        const diffCls = diffClasses[clamp((lv.diffLevel || idx + 1) - 1, 0, diffClasses.length - 1)];
+        const timeLabel = bestTime !== null
+          ? `BEST ${bestTime.toFixed(1)}s`
+          : lv.unlimitedTime ? '∞ TIME'
+          : lv.timeLimit ? `${lv.timeLimit}s LIMIT`
+          : `PAR ${lv.parTime}s`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'level-tile' + (idx === this.selectedLevelIdx ? ' selected' : '');
         btn.disabled = !unlocked;
         btn.setAttribute('role', 'listitem');
+        btn.setAttribute('aria-pressed', String(idx === this.selectedLevelIdx));
         btn.innerHTML = `
-          <span class="tile-num">${lv.code}</span>
-          <span class="tile-name">${lv.shortName}</span>
-          <span class="tile-meta">${unlocked ? (best !== null ? `BEST ${best.toFixed(1)}s` : lv.unlimitedTime ? '∞ TIME' : lv.timeLimit ? `${lv.timeLimit}s LIMIT` : `PAR ${lv.parTime}s`) : 'LOCKED'}</span>
-          <span class="tile-stars">${unlocked ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '🔒'}</span>
+          <div class="tile-top-row">
+            <div class="tile-code-group">
+              <span class="tile-num">${lv.code}</span>
+              <span class="tile-lock-badge ${unlocked ? '' : 'locked'}">${unlocked ? 'UNLOCKED' : '🔒 LOCKED'}</span>
+            </div>
+            <span class="tile-diff-badge ${diffCls}">${diffText}</span>
+          </div>
+          <span class="tile-name">${lv.name}</span>
+          <p class="tile-desc">${lv.description || lv.banner || ''}</p>
+          <div class="tile-stats-row">
+            <div class="tile-score-box">
+              <span class="tile-score-val">${unlocked ? `SCORE ${bestScore.toLocaleString()}` : `CLEAR L${idx} FIRST`}</span>
+              <span class="tile-meta">${unlocked ? timeLabel : `${diffText} · ${lv.timeLimit ? lv.timeLimit + 's' : 'LOCKED'}`}</span>
+            </div>
+            <span class="tile-stars" aria-label="${stars} of 3 stars">${unlocked ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '☆☆☆'}</span>
+          </div>
         `;
         btn.addEventListener('click', () => {
           if (!unlocked) return;
@@ -848,9 +880,21 @@
         });
         this.elLevelGrid.appendChild(btn);
       });
-      const label = `★ ${totalStars} / ${this.levels.length * 3}`;
-      this.elTotalStars.textContent = label;
-      this.elMenuStarsPill.textContent = label;
+
+      const starLabel = `★ ${totalStars} / ${this.levels.length * 3}`;
+      this.elTotalStars.textContent = starLabel;
+      this.elMenuStarsPill.textContent = starLabel;
+      if (this.elTotalScore) {
+        this.elTotalScore.textContent = `SCORE ${totalScore.toLocaleString()}`;
+      }
+      const selLv = this.levels[this.selectedLevelIdx];
+      if (this.elSelectedLevelSummary && selLv) {
+        const modeTxt = selLv.unlimitedTime ? '∞ TIME' : selLv.timeLimit ? `${selLv.timeLimit}s LIMIT` : `PAR ${selLv.parTime}s`;
+        this.elSelectedLevelSummary.textContent = `${selLv.code} · ${selLv.name.toUpperCase()} · ${selLv.difficulty || 'NORMAL'} · ${modeTxt}`;
+      }
+      if (this.elBtnLaunchSelected && selLv) {
+        this.elBtnLaunchSelected.textContent = `LAUNCH ${selLv.code}`;
+      }
     }
 
     toggleMusic() {
@@ -1748,17 +1792,25 @@
       }
 
       const idx = this.selectedLevelIdx;
+      const accBonus = st.sortedTotal > 0 ? Math.round((st.sortedCorrect / st.sortedTotal) * 300) : 150;
+      const timeBonus = lv.unlimitedTime
+        ? 200
+        : Math.max(0, Math.round(((lv.timeLimit || lv.parTime * 2) - st.elapsed) * 12));
+      const runScore = (lv.id * 400) + (stars * 300) + (st.hull * 150) + Math.round(st.oreTons * 18) + accBonus + timeBonus;
+
       this.progress.stars[idx] = Math.max(this.progress.stars[idx] || 0, stars);
       if (this.progress.bestTimes[idx] === null || st.elapsed < this.progress.bestTimes[idx]) {
         this.progress.bestTimes[idx] = st.elapsed;
       }
+      if (!Array.isArray(this.progress.bestScores)) this.progress.bestScores = [0, 0, 0, 0, 0];
+      this.progress.bestScores[idx] = Math.max(this.progress.bestScores[idx] || 0, runScore);
       if (idx + 2 > this.progress.highestUnlocked && idx + 1 < this.levels.length) {
         this.progress.highestUnlocked = idx + 2;
       }
       this.saveProgress();
 
       const isFinal = idx === this.levels.length - 1;
-      this.elCompleteEyebrow.textContent = isFinal ? 'ALL 5 SECTORS CERTIFIED' : `${lv.code} SECTOR CLEARED`;
+      this.elCompleteEyebrow.textContent = isFinal ? 'ALL 5 SECTORS CERTIFIED' : `${lv.code} SECTOR CLEARED · SCORE ${runScore.toLocaleString()}`;
       this.elCompleteTitle.textContent = isFinal ? 'CENTRIFUGE MASTER' : `${lv.name.toUpperCase()} DONE`;
       this.elCompleteStars.innerHTML = [0, 1, 2]
         .map((i) => `<span class="${i < stars ? 'earned' : ''}">★</span>`)

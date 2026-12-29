@@ -333,13 +333,14 @@
 
     <!-- ======================== LEVEL SELECTION MODAL ======================== -->
     <section id="levelsOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="levelsModalTitle">
-      <div class="overlay-card wide-card modal-pop">
+      <div class="overlay-card levels-card modal-pop">
         <div class="modal-header-row">
           <div>
-            <div class="title-eyebrow">CERTIFICATION DECK</div>
+            <div class="title-eyebrow">CERTIFICATION DECK · 5 SECTORS</div>
             <h2 id="levelsModalTitle" class="modal-title left-align">LEVEL SELECTION</h2>
           </div>
           <div class="modal-header-right">
+            <span id="totalScoreLabel" class="status-pill status-score">SCORE 0</span>
             <span id="totalStarsLabel" class="status-pill status-stars">★ 0 / 15</span>
             <button class="close-btn" data-close="levelsOverlay" type="button" aria-label="Close Level Selection">✕</button>
           </div>
@@ -347,9 +348,14 @@
 
         <div id="levelGrid" class="level-select-grid" role="list"></div>
 
-        <div class="modal-actions">
-          <button class="cta-btn cta-ghost" data-close="levelsOverlay" type="button">BACK</button>
-          <button id="btnLaunchSelected" class="cta-btn cta-primary" type="button">LAUNCH SELECTED</button>
+        <div class="level-modal-footer">
+          <div class="selected-summary">
+            <span id="selectedLevelSummary" class="mono-val">L1 · BEGINNER MEADOW · READY</span>
+          </div>
+          <div class="modal-actions inline-actions">
+            <button class="cta-btn cta-ghost" data-close="levelsOverlay" type="button">BACK</button>
+            <button id="btnLaunchSelected" class="cta-btn cta-primary" type="button">LAUNCH L1</button>
+          </div>
         </div>
       </div>
     </section>
