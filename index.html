@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>SHEAVE — Gondola Centrifuge</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Main Full-Viewport Canvas -->
+    <canvas id="gameCanvas" aria-label="Sheave Gondola Centrifuge Game Canvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-left">
+        <button id="btnMenuFromHud" class="icon-btn" title="Levels &amp; Menu (Esc)" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </button>
+        <div class="hud-card level-card">
+          <div class="level-top">
+            <span id="hudLevelBadge" class="badge">L1</span>
+            <span id="hudLevelName" class="level-name">Calibration Run</span>
+          </div>
+          <div class="hud-subrow">
+            <span id="hudObjective" class="objective-text">GATES 0 / 5</span>
+            <span class="dot-sep">·</span>
+            <span id="hudTimer" class="mono-val">00.0s</span>
+          </div>
+        </div>
+        <div id="hudIntegrity" class="integrity-pips" aria-label="Gondola Hull Integrity"></div>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-card telemetry-card">
+          <div class="telemetry-cell">
+            <span class="telemetry-label">LOAD</span>
+            <span id="hudGForce" class="telemetry-val">0.0<small>G</small></span>
+          </div>
+          <div class="telemetry-divider"></div>
+          <div class="telemetry-cell">
+            <span class="telemetry-label">CABLE</span>
+            <span id="hudCable" class="telemetry-val">18.0<small>m</small></span>
+          </div>
+          <div class="telemetry-divider"></div>
+          <div class="telemetry-cell stress-cell">
+            <span class="telemetry-label">TENSION</span>
+            <div class="stress-bar-track">
+              <div id="hudStressBar" class="stress-bar-fill"></div>
+            </div>
+          </div>
+        </div>
+        <button id="btnRestart" class="icon-btn" title="Restart Level (R)" aria-label="Restart Level">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
+        <button id="btnMute" class="icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">
+          <svg id="iconSoundOn" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+            <path d="M19 5a9.5 9.5 0 0 1 0 14" />
+          </svg>
+          <svg id="iconSoundOff" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        </button>
+        <button id="btnPause" class="icon-btn" title="Pause (P)" aria-label="Pause">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <rect x="6" y="4" width="4.2" height="16" rx="1" />
+            <rect x="13.8" y="4" width="4.2" height="16" rx="1" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Status Toast / Banner (level cue, wind warning, dock prompt) -->
+    <div id="liveBanner" class="live-banner hidden" aria-live="polite"></div>
+
+    <!-- Bottom Tactile Industrial Controls Deck -->
+    <footer id="controlDeck" class="control-deck hidden" aria-label="Centrifuge Controls">
+      <div class="control-cluster">
+        <button id="ctrlCCW" class="mech-btn" data-control="ccw" type="button">
+          <span class="mech-icon">↺</span>
+          <span class="mech-label">CCW</span>
+          <kbd class="keycap">A</kbd>
+        </button>
+        <button id="ctrlCW" class="mech-btn mech-primary" data-control="cw" type="button">
+          <span class="mech-icon">↻</span>
+          <span class="mech-label">SPIN</span>
+          <kbd class="keycap">D</kbd>
+        </button>
+      </div>
+
+      <button id="ctrlBrake" class="mech-btn mech-brake" data-control="brake" type="button">
+        <span class="mech-label">BRAKE</span>
+        <kbd class="keycap">SPACE</kbd>
+      </button>
+
+      <div class="control-cluster">
+        <button id="ctrlIn" class="mech-btn mech-winch" data-control="reelIn" type="button">
+          <span class="mech-icon">▲</span>
+          <span class="mech-label">REEL IN</span>
+          <kbd class="keycap">W</kbd>
+        </button>
+        <button id="ctrlOut" class="mech-btn mech-winch" data-control="reelOut" type="button">
+          <span class="mech-icon">▼</span>
+          <span class="mech-label">PAY OUT</span>
+          <kbd class="keycap">S</kbd>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Title / Level Select Overlay -->
+    <section id="titleOverlay" class="overlay">
+      <div class="overlay-card title-card">
+        <div class="title-eyebrow">RIG NO. 05 · CABLE-SHEAVE TEST YARD</div>
+        <h1 class="game-title">SHEAVE</h1>
+        <p class="game-subtitle">Gondola Centrifuge</p>
+
+        <div class="title-actions">
+          <button id="btnPlay" class="cta-btn cta-primary" type="button">LAUNCH RIG</button>
+          <button id="btnTitleMute" class="cta-btn cta-secondary" type="button">AUDIO: ON</button>
+        </div>
+
+        <div class="level-strip-header">
+          <span>CERTIFICATION DECK</span>
+          <span id="totalStarsLabel" class="mono-val">★ 0 / 15</span>
+        </div>
+        <div id="levelGrid" class="level-grid" role="list"></div>
+
+        <div class="controls-legend">
+          <span><kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> Spin</span>
+          <span><kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd> Cable Winch</span>
+          <span><kbd>SPACE</kbd> Brake</span>
+          <span><kbd>WHEEL</kbd> Winch</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pauseOverlay" class="overlay hidden">
+      <div class="overlay-card compact-card">
+        <div class="title-eyebrow">TEST SUSPENDED</div>
+        <h2 class="modal-title">PAUSED</h2>
+        <div class="modal-actions">
+          <button id="btnResume" class="cta-btn cta-primary" type="button">RESUME</button>
+          <button id="btnPauseRestart" class="cta-btn cta-secondary" type="button">RESTART</button>
+          <button id="btnPauseMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Level Complete Overlay -->
+    <section id="completeOverlay" class="overlay hidden">
+      <div class="overlay-card compact-card">
+        <div id="completeEyebrow" class="title-eyebrow">SECTOR CLEARED</div>
+        <h2 id="completeTitle" class="modal-title">LEVEL 1 COMPLETE</h2>
+        <div id="completeStars" class="star-row" aria-label="Star rating"></div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">TIME</span>
+            <span id="statTime" class="stat-val">00.0s</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PEAK G</span>
+            <span id="statPeakG" class="stat-val">0.0G</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">HULL</span>
+            <span id="statHull" class="stat-val">3/3</span>
+          </div>
+        </div>
+        <p id="completeNote" class="modal-note"></p>
+        <div class="modal-actions">
+          <button id="btnNextLevel" class="cta-btn cta-primary" type="button">NEXT LEVEL</button>
+          <button id="btnReplayLevel" class="cta-btn cta-secondary" type="button">REPLAY</button>
+          <button id="btnCompleteMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Failure Overlay -->
+    <section id="failOverlay" class="overlay hidden">
+      <div class="overlay-card compact-card fail-card">
+        <div id="failEyebrow" class="title-eyebrow fail-accent">RIG FAULT</div>
+        <h2 id="failTitle" class="modal-title">CABLE SNAPPED</h2>
+        <p id="failReason" class="modal-note">Centrifugal load exceeded sheave rating.</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">PROGRESS</span>
+            <span id="failProgress" class="stat-val">0 / 5</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">PEAK G</span>
+            <span id="failPeakG" class="stat-val">0.0G</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TIME</span>
+            <span id="failTime" class="stat-val">00.0s</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnRetry" class="cta-btn cta-primary" type="button">RETRY (R)</button>
+          <button id="btnFailMenu" class="cta-btn cta-ghost" type="button">LEVELS</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="levels.js"></script>
+  <script src="renderer.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

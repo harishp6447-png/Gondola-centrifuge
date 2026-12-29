@@ -1,0 +1,1199 @@
+/* High-DPI Canvas 2D Renderer for SHEAVE — Gondola Centrifuge */
+(function () {
+  const WORLD_RADIUS = 380;
+  const SHEAVE_DIST = 42;
+  const SHEAVE_RADIUS = 13;
+
+  function normAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  class GameRenderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext('2d');
+      this.width = 0;
+      this.height = 0;
+      this.dpr = 1;
+      this.scale = 1;
+      this.centerX = 0;
+      this.centerY = 0;
+      this.deckCache = null;
+      this.deckCacheKey = '';
+      this.grainPattern = null;
+    }
+
+    resize(hudTop = 66, hudBottom = 78) {
+      const rect = this.canvas.getBoundingClientRect();
+      this.width = Math.max(320, rect.width || window.innerWidth);
+      this.height = Math.max(320, rect.height || window.innerHeight);
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+
+      // Fit full centrifuge yard comfortably between HUD and control deck
+      const isCompact = this.width < 760;
+      const topPad = isCompact ? 114 : hudTop;
+      const botPad = isCompact ? 76 : hudBottom;
+      const availW = this.width - 28;
+      const availH = this.height - topPad - botPad;
+      const minDim = Math.max(200, Math.min(availW, availH));
+      this.scale = minDim / ((WORLD_RADIUS + 26) * 2);
+      this.centerX = this.width * 0.5;
+      this.centerY = topPad + availH * 0.5;
+    }
+
+    ensureDeckCache(level) {
+      const key = `${level.id}_${level.theme.deckA}_${level.theme.deckB}`;
+      if (this.deckCache && this.deckCacheKey === key) return;
+
+      const size = 900;
+      const half = size / 2;
+      const off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const c = off.getContext('2d');
+
+      // Outer concrete apron base shadow
+      c.save();
+      c.translate(half, half);
+
+      // Deep foundation shadow
+      c.beginPath();
+      c.arc(10, 14, WORLD_RADIUS + 20, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(22, 26, 32, 0.34)';
+      c.fill();
+
+      // Perimeter safety curb ring (steel + yellow/black hazard stripes)
+      c.beginPath();
+      c.arc(0, 0, WORLD_RADIUS + 20, 0, Math.PI * 2);
+      c.fillStyle = '#2d353e';
+      c.fill();
+
+      // Painted hazard stripe segments around rim
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, WORLD_RADIUS + 14, 0, Math.PI * 2);
+      c.arc(0, 0, WORLD_RADIUS + 3, 0, Math.PI * 2, true);
+      c.clip();
+      const stripes = 60;
+      for (let i = 0; i < stripes; i++) {
+        const a0 = (i / stripes) * Math.PI * 2;
+        const a1 = ((i + 0.5) / stripes) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.arc(0, 0, WORLD_RADIUS + 24, a0, a1);
+        c.closePath();
+        c.fillStyle = '#e6aa28';
+        c.fill();
+      }
+      c.restore();
+
+      // Inner poured concrete pad gradient
+      const padGrad = c.createRadialGradient(-90, -110, 30, 0, 0, WORLD_RADIUS + 6);
+      padGrad.addColorStop(0, level.theme.deckA);
+      padGrad.addColorStop(0.76, level.theme.deckB);
+      padGrad.addColorStop(1, '#afa798');
+      c.beginPath();
+      c.arc(0, 0, WORLD_RADIUS, 0, Math.PI * 2);
+      c.fillStyle = padGrad;
+      c.fill();
+
+      // Subtle procedural concrete speckle / aggregate grain
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, WORLD_RADIUS, 0, Math.PI * 2);
+      c.clip();
+      let seed = level.id * 9713 + 1337;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+      for (let i = 0; i < 2400; i++) {
+        const px = (rand() * 2 - 1) * WORLD_RADIUS;
+        const py = (rand() * 2 - 1) * WORLD_RADIUS;
+        const s = 1 + rand() * 2.1;
+        c.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(30,34,40,0.08)';
+        c.fillRect(px, py, s, s);
+      }
+
+      // Faint concrete oil/tire scuff arcs for industrial realism
+      for (let i = 0; i < 6; i++) {
+        const rr = 110 + i * 42;
+        c.beginPath();
+        c.arc(0, 0, rr, rand() * Math.PI * 2, rand() * Math.PI * 2 + 1.8);
+        c.strokeStyle = 'rgba(40,42,46,0.05)';
+        c.lineWidth = 6 + rand() * 8;
+        c.stroke();
+      }
+
+      // Radial expansion joints
+      c.strokeStyle = 'rgba(40, 44, 50, 0.16)';
+      c.lineWidth = 1.5;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * 58, Math.sin(a) * 58);
+        c.lineTo(Math.cos(a) * WORLD_RADIUS, Math.sin(a) * WORLD_RADIUS);
+        c.stroke();
+      }
+
+      // Painted engineering calibration rings (radius markers)
+      const ringRadii = [100, 150, 200, 250, 300, 345];
+      ringRadii.forEach((rr, idx) => {
+        c.beginPath();
+        c.arc(0, 0, rr, 0, Math.PI * 2);
+        c.strokeStyle = idx % 2 === 0 ? 'rgba(29, 35, 41, 0.22)' : level.theme.ringTint;
+        c.lineWidth = idx === 5 ? 2.2 : 1.25;
+        if (idx % 2 === 1) c.setLineDash([7, 7]);
+        else c.setLineDash([]);
+        c.stroke();
+      });
+      c.setLineDash([]);
+
+      // Compass tick marks along outer ring
+      for (let deg = 0; deg < 360; deg += 5) {
+        const a = (deg * Math.PI) / 180;
+        const inner = deg % 30 === 0 ? WORLD_RADIUS - 18 : deg % 15 === 0 ? WORLD_RADIUS - 12 : WORLD_RADIUS - 7;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        c.lineTo(Math.cos(a) * (WORLD_RADIUS - 2), Math.sin(a) * (WORLD_RADIUS - 2));
+        c.strokeStyle = deg % 30 === 0 ? 'rgba(29, 35, 41, 0.5)' : 'rgba(29, 35, 41, 0.22)';
+        c.lineWidth = deg % 30 === 0 ? 2 : 1;
+        c.stroke();
+      }
+
+      // Painted meter labels along bottom vertical axis
+      c.font = '700 11px "JetBrains Mono", monospace';
+      c.fillStyle = 'rgba(29, 35, 41, 0.42)';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      [100, 200, 300].forEach((rr) => {
+        const meters = (rr / 11).toFixed(0) + 'm';
+        c.fillText(meters, 20, rr);
+      });
+
+      // Stenciled sector code
+      c.font = '800 32px "Barlow Condensed", sans-serif';
+      c.fillStyle = 'rgba(29, 35, 41, 0.1)';
+      c.fillText(`BAY 0${level.id}`, 0, -242);
+      c.font = '700 11px "JetBrains Mono", monospace';
+      c.fillText(level.name.toUpperCase(), 0, -218);
+
+      // Subtle inner rim ambient occlusion shadow
+      const rimGrad = c.createRadialGradient(0, 0, WORLD_RADIUS - 24, 0, 0, WORLD_RADIUS + 4);
+      rimGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      rimGrad.addColorStop(1, 'rgba(20, 24, 28, 0.22)');
+      c.beginPath();
+      c.arc(0, 0, WORLD_RADIUS, 0, Math.PI * 2);
+      c.fillStyle = rimGrad;
+      c.fill();
+
+      c.restore();
+
+      // Bolted perimeter anchor plates
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const bx = Math.cos(a) * (WORLD_RADIUS + 11);
+        const by = Math.sin(a) * (WORLD_RADIUS + 11);
+        c.beginPath();
+        c.arc(bx, by, 4, 0, Math.PI * 2);
+        c.fillStyle = '#4a5562';
+        c.fill();
+        c.strokeStyle = '#181c20';
+        c.lineWidth = 1.2;
+        c.stroke();
+      }
+
+      // Central octagonal concrete anchor plinth
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const px = Math.cos(a) * 60;
+        const py = Math.sin(a) * 60;
+        if (i === 0) c.moveTo(px, py);
+        else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.fillStyle = '#8b8a84';
+      c.fill();
+      c.lineWidth = 2.5;
+      c.strokeStyle = '#2d343d';
+      c.stroke();
+
+      c.restore();
+      this.deckCache = off;
+      this.deckCacheKey = key;
+    }
+
+    render(state) {
+      const { ctx, width, height } = this;
+      const level = state.level;
+      this.ensureDeckCache(level);
+
+      // 1) Daylight drafting yard backdrop with subtle grid
+      const bgGrad = ctx.createRadialGradient(
+        width * 0.45,
+        height * 0.35,
+        40,
+        width * 0.5,
+        height * 0.5,
+        Math.max(width, height) * 0.78
+      );
+      bgGrad.addColorStop(0, level.theme.deckA);
+      bgGrad.addColorStop(1, level.theme.skyBg);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      // Faint architectural blueprint grid on outer apron
+      ctx.save();
+      ctx.strokeStyle = 'rgba(29, 35, 41, 0.055)';
+      ctx.lineWidth = 1;
+      const step = 44;
+      for (let x = 0; x < width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Apply world transform + micro screen shake
+      const shakeX = state.shake > 0 ? (Math.random() - 0.5) * state.shake * 14 : 0;
+      const shakeY = state.shake > 0 ? (Math.random() - 0.5) * state.shake * 14 : 0;
+
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.translate(this.centerX + shakeX, this.centerY + shakeY);
+      ctx.scale(this.scale, this.scale);
+
+      // 2) Cached poured-concrete test pad
+      ctx.drawImage(this.deckCache, -450, -450);
+
+      // 3) Ghost orbital guide ring showing player's current cable radius
+      this.drawCurrentRadiusGuide(ctx, state);
+
+      // 4) Objectives (active + completed subtle stamps)
+      this.drawObjectives(ctx, state);
+
+      // 5) Steam vent floor nozzles & plumes
+      this.drawSteamVents(ctx, state);
+
+      // 6) Electrostatic arc emitters
+      this.drawArcHazards(ctx, state);
+
+      // 7) Rotating counter-boom arms
+      this.drawCounterBooms(ctx, state);
+
+      // 8) Static anchored concrete pylons
+      this.drawPylons(ctx, state);
+
+      // 9) Crosswind dust streaks
+      if (state.windActive > 0.02) {
+        this.drawWindStreaks(ctx, state);
+      }
+
+      // 10) Slipstream trail ribbon behind gondola
+      this.drawTrail(ctx, state);
+
+      // 11) Rotating boom arm, central winch drum, brass sheave pulley, & braided cable
+      this.drawRotorAndCable(ctx, state);
+
+      // 12) Gondola pod with dynamic elevation shadow
+      if (!state.snapped) {
+        this.drawGondola(ctx, state);
+      }
+
+      // 13) Particles (sparks, steam puffs, ring flashes, debris)
+      this.drawParticles(ctx, state);
+
+      // 14) Floating world callouts
+      this.drawCallouts(ctx, state);
+
+      // 15) Diegetic G-band arc near gondola for HOLD / DOCK objectives
+      this.drawDiegeticMeter(ctx, state);
+
+      ctx.restore();
+    }
+
+    drawCurrentRadiusGuide(ctx, state) {
+      const obj = state.objectives[state.objectiveIndex];
+      if (!obj) return;
+
+      // Highlight target radius ring gently so player knows immediately whether to reel in or pay out
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, obj.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = obj.type === 'dock' ? 'rgba(30, 168, 122, 0.34)' : 'rgba(244, 88, 30, 0.24)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.stroke();
+
+      // Player's live orbital radius ring
+      ctx.beginPath();
+      ctx.arc(0, 0, state.r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 7]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    drawObjectives(ctx, state) {
+      const time = state.time;
+
+      state.objectives.forEach((obj, idx) => {
+        const done = idx < state.objectiveIndex;
+        const active = idx === state.objectiveIndex;
+        if (done) {
+          // Subtle completed stamp
+          if (obj.type === 'beacon') {
+            const x = Math.cos(obj.angle) * obj.radius;
+            const y = Math.sin(obj.angle) * obj.radius;
+            ctx.beginPath();
+            ctx.arc(x, y, 16, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(30, 168, 122, 0.16)';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(30, 168, 122, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          } else if (obj.type === 'gate') {
+            ctx.beginPath();
+            ctx.arc(0, 0, obj.radius, obj.angle - obj.arcSpan * 0.5, obj.angle + obj.arcSpan * 0.5);
+            ctx.strokeStyle = 'rgba(30, 168, 122, 0.22)';
+            ctx.lineWidth = obj.halfWidth * 1.1;
+            ctx.stroke();
+          }
+          return;
+        }
+
+        if (!active && idx > state.objectiveIndex + 1) return; // keep arena uncluttered
+        const alpha = active ? 1 : 0.3;
+        const pulse = active ? 0.5 + 0.5 * Math.sin(time * 5.2) : 0;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        if (obj.type === 'gate') {
+          const rIn = obj.radius - obj.halfWidth;
+          const rOut = obj.radius + obj.halfWidth;
+          const a0 = obj.angle - obj.arcSpan * 0.5;
+          const a1 = obj.angle + obj.arcSpan * 0.5;
+
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut, a0, a1);
+          ctx.arc(0, 0, rIn, a1, a0, true);
+          ctx.closePath();
+          ctx.fillStyle = active ? `rgba(244, 88, 30, ${0.18 + pulse * 0.14})` : 'rgba(244, 88, 30, 0.1)';
+          ctx.fill();
+          ctx.lineWidth = active ? 3.2 : 1.8;
+          ctx.strokeStyle = active ? '#f4581e' : 'rgba(244, 88, 30, 0.7)';
+          ctx.stroke();
+
+          // Gate pylon posts at inner & outer ends of center line
+          const mx = Math.cos(obj.angle);
+          const my = Math.sin(obj.angle);
+          [rIn, rOut].forEach((pr) => {
+            ctx.beginPath();
+            ctx.arc(mx * pr, my * pr, 6, 0, Math.PI * 2);
+            ctx.fillStyle = active ? '#ffde73' : '#f4581e';
+            ctx.fill();
+            ctx.strokeStyle = '#1d2329';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          });
+
+          // Center chevron arrow
+          if (active) {
+            ctx.save();
+            ctx.translate(mx * obj.radius, my * obj.radius);
+            ctx.rotate(obj.angle + Math.PI * 0.5);
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = '#1d2329';
+            ctx.lineWidth = 1.5;
+            ctx.font = '800 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(obj.label || 'GATE', 0, -2);
+            ctx.restore();
+          }
+        } else if (obj.type === 'beacon') {
+          const x = Math.cos(obj.angle) * obj.radius;
+          const y = Math.sin(obj.angle) * obj.radius;
+          const rad = obj.radiusTol;
+
+          if (active) {
+            // Expanding pulse ring
+            ctx.beginPath();
+            ctx.arc(x, y, rad + ((time * 28) % 24), 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(244, 88, 30, ${0.42 - ((time * 28) % 24) / 60})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(x, y, rad, 0, Math.PI * 2);
+          ctx.fillStyle = active ? `rgba(244, 88, 30, ${0.18 + pulse * 0.14})` : 'rgba(244, 88, 30, 0.08)';
+          ctx.fill();
+          ctx.lineWidth = active ? 3 : 1.5;
+          ctx.strokeStyle = '#f4581e';
+          ctx.stroke();
+
+          // Crosshair bullseye
+          ctx.beginPath();
+          ctx.arc(x, y, 10, 0, Math.PI * 2);
+          ctx.fillStyle = active ? '#ffde73' : '#f4581e';
+          ctx.fill();
+          ctx.strokeStyle = '#1d2329';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          if (active) {
+            ctx.font = '800 12px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#1d2329';
+            ctx.fillText(obj.label || 'BEACON', x, y - rad - 10);
+          }
+        } else if (obj.type === 'hold') {
+          const rIn = obj.radius - obj.halfWidth;
+          const rOut = obj.radius + obj.halfWidth;
+          const inBand = state.inHoldBand;
+          const holdPct = clamp(state.holdProgress / obj.holdDuration, 0, 1);
+
+          // Full 360 painted band
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+          ctx.arc(0, 0, rIn, Math.PI * 2, 0, true);
+          ctx.closePath();
+          ctx.fillStyle = inBand
+            ? 'rgba(30, 168, 122, 0.24)'
+            : `rgba(217, 119, 20, ${0.12 + pulse * 0.06})`;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, rIn, 0, Math.PI * 2);
+          ctx.strokeStyle = inBand ? '#1ea87a' : '#d97714';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Progress fill arc
+          if (holdPct > 0.005) {
+            ctx.beginPath();
+            ctx.arc(0, 0, obj.radius, -Math.PI * 0.5, -Math.PI * 0.5 + holdPct * Math.PI * 2);
+            ctx.strokeStyle = '#1ea87a';
+            ctx.lineWidth = obj.halfWidth * 1.15;
+            ctx.globalAlpha = 0.38;
+            ctx.stroke();
+            ctx.globalAlpha = alpha;
+          }
+
+          if (active) {
+            ctx.font = '800 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#1d2329';
+            ctx.fillText(
+              inBand ? `LOCK ${Math.round(holdPct * 100)}%` : obj.label,
+              0,
+              obj.radius
+            );
+          }
+        } else if (obj.type === 'dock') {
+          const rIn = obj.radius - obj.halfWidth;
+          const rOut = obj.radius + obj.halfWidth;
+          const a0 = obj.angle - obj.arcSpan * 0.5;
+          const a1 = obj.angle + obj.arcSpan * 0.5;
+          const pct = clamp(state.holdProgress / obj.holdDuration, 0, 1);
+
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut, a0, a1);
+          ctx.arc(0, 0, rIn, a1, a0, true);
+          ctx.closePath();
+          ctx.fillStyle = state.inHoldBand ? 'rgba(30, 168, 122, 0.38)' : `rgba(30, 168, 122, ${0.18 + pulse * 0.1})`;
+          ctx.fill();
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = '#16875f';
+          ctx.stroke();
+
+          if (pct > 0.005) {
+            ctx.beginPath();
+            ctx.arc(0, 0, obj.radius, a0, a0 + (a1 - a0) * pct);
+            ctx.strokeStyle = '#6cf0bf';
+            ctx.lineWidth = 10;
+            ctx.stroke();
+          }
+
+          const mx = Math.cos(obj.angle) * obj.radius;
+          const my = Math.sin(obj.angle) * obj.radius;
+          ctx.font = '800 13px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#132a22';
+          ctx.fillText(state.inHoldBand ? 'BRAKING LOCK' : obj.label, mx, my);
+        }
+
+        ctx.restore();
+      });
+    }
+
+    drawPylons(ctx, state) {
+      state.level.pylons.forEach((p) => {
+        const x = Math.cos(p.angle) * p.radius;
+        const y = Math.sin(p.angle) * p.radius;
+
+        ctx.save();
+        // Ground shadow
+        ctx.beginPath();
+        ctx.arc(x + 8, y + 10, p.size + 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20, 24, 28, 0.3)';
+        ctx.fill();
+
+        // Painted warning halo
+        ctx.beginPath();
+        ctx.arc(x, y, p.size + 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(217, 56, 41, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Hazard base collar
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = '#252c34';
+        ctx.fill();
+        ctx.clip();
+        // Diagonal amber hazard stripes
+        ctx.fillStyle = '#e8ad2c';
+        for (let s = -p.size * 2; s < p.size * 2; s += 11) {
+          ctx.beginPath();
+          ctx.moveTo(x + s - 5, y - p.size - 4);
+          ctx.lineTo(x + s + 1, y - p.size - 4);
+          ctx.lineTo(x + s - 14, y + p.size + 4);
+          ctx.lineTo(x + s - 20, y + p.size + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Steel cap plate + rivets
+        ctx.beginPath();
+        ctx.arc(x, y, p.size * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = '#4c5763';
+        ctx.fill();
+        ctx.strokeStyle = '#191e24';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Red hazard beacon cap
+        ctx.beginPath();
+        ctx.arc(x, y, p.size * 0.28, 0, Math.PI * 2);
+        ctx.fillStyle = '#d93829';
+        ctx.fill();
+        ctx.strokeStyle = '#191e24';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Outer rim outline
+        ctx.beginPath();
+        ctx.arc(x, y, p.size, 0, Math.PI * 2);
+        ctx.strokeStyle = '#171b20';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      });
+    }
+
+    drawCounterBooms(ctx, state) {
+      state.booms.forEach((b) => {
+        ctx.save();
+        // Subtle swept track rail on concrete pad
+        ctx.beginPath();
+        ctx.arc(0, 0, (b.innerR + b.outerR) * 0.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(29, 35, 41, 0.14)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 12]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.rotate(b.angle);
+
+        // Shadow
+        ctx.fillStyle = 'rgba(18, 22, 26, 0.25)';
+        ctx.fillRect(b.innerR + 6, -b.width * 0.5 + 8, b.outerR - b.innerR, b.width);
+
+        // Main steel truss bar
+        ctx.fillStyle = '#323b45';
+        ctx.strokeStyle = '#161b20';
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(b.innerR, -b.width * 0.5, b.outerR - b.innerR, b.width);
+        ctx.strokeRect(b.innerR, -b.width * 0.5, b.outerR - b.innerR, b.width);
+
+        // Hazard diagonal chevrons
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(b.innerR + 2, -b.width * 0.5 + 2, b.outerR - b.innerR - 4, b.width - 4);
+        ctx.clip();
+        ctx.fillStyle = '#d93829';
+        for (let x = b.innerR - 12; x < b.outerR + 12; x += 20) {
+          ctx.beginPath();
+          ctx.moveTo(x, -b.width);
+          ctx.lineTo(x + 9, -b.width);
+          ctx.lineTo(x - 2, b.width);
+          ctx.lineTo(x - 11, b.width);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Rounded bumper endcaps
+        [b.innerR, b.outerR].forEach((er) => {
+          ctx.beginPath();
+          ctx.arc(er, 0, b.width * 0.56, 0, Math.PI * 2);
+          ctx.fillStyle = '#f2c45a';
+          ctx.fill();
+          ctx.strokeStyle = '#161b20';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        });
+
+        ctx.restore();
+      });
+    }
+
+    drawSteamVents(ctx, state) {
+      state.steamVents.forEach((v) => {
+        const a0 = v.angle - v.halfArc;
+        const a1 = v.angle + v.halfArc;
+
+        // Vent floor grille
+        const nx = Math.cos(v.angle) * v.innerR;
+        const ny = Math.sin(v.angle) * v.innerR;
+        ctx.save();
+        ctx.translate(nx, ny);
+        ctx.rotate(v.angle);
+        ctx.fillStyle = '#4a535d';
+        ctx.strokeStyle = '#181c20';
+        ctx.lineWidth = 2;
+        ctx.fillRect(-10, -14, 20, 28);
+        ctx.strokeRect(-10, -14, 20, 28);
+        ctx.fillStyle = v.state === 'active' ? '#ff6a3d' : v.state === 'telegraph' ? '#f2c45a' : '#2a3036';
+        ctx.fillRect(-3, -9, 6, 18);
+        ctx.restore();
+
+        if (v.state === 'telegraph') {
+          const p = v.telegraphRatio;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 0, v.outerR, a0, a1);
+          ctx.arc(0, 0, v.innerR, a1, a0, true);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(242, 196, 90, ${0.14 + p * 0.18})`;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(217, 119, 20, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.restore();
+        } else if (v.state === 'active') {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 0, v.outerR, a0, a1);
+          ctx.arc(0, 0, v.innerR, a1, a0, true);
+          ctx.closePath();
+          const sg = ctx.createRadialGradient(0, 0, v.innerR, 0, 0, v.outerR);
+          sg.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+          sg.addColorStop(0.65, 'rgba(220, 232, 238, 0.62)');
+          sg.addColorStop(1, 'rgba(255, 255, 255, 0.18)');
+          ctx.fillStyle = sg;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(217, 56, 41, 0.65)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    drawArcHazards(ctx, state) {
+      state.arcs.forEach((arc) => {
+        const a0 = arc.angle - arc.arcSpan * 0.5;
+        const a1 = arc.angle + arc.arcSpan * 0.5;
+        const x0 = Math.cos(a0) * arc.radius;
+        const y0 = Math.sin(a0) * arc.radius;
+        const x1 = Math.cos(a1) * arc.radius;
+        const y1 = Math.sin(a1) * arc.radius;
+
+        // Insulator posts
+        [[x0, y0], [x1, y1]].forEach(([px, py]) => {
+          ctx.beginPath();
+          ctx.arc(px, py, 10, 0, Math.PI * 2);
+          ctx.fillStyle = '#33404c';
+          ctx.fill();
+          ctx.strokeStyle = '#14191e';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = arc.state === 'active' ? '#58e3ff' : arc.state === 'telegraph' ? '#f2c45a' : '#7b8b9c';
+          ctx.fill();
+        });
+
+        if (arc.state === 'telegraph') {
+          ctx.beginPath();
+          ctx.arc(0, 0, arc.radius, a0, a1);
+          ctx.strokeStyle = 'rgba(242, 196, 90, 0.65)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 6]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (arc.state === 'active') {
+          // Electric crackling bolt along arc
+          ctx.save();
+          ctx.strokeStyle = 'rgba(56, 212, 255, 0.45)';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.arc(0, 0, arc.radius, a0, a1);
+          ctx.stroke();
+
+          ctx.beginPath();
+          const segs = 12;
+          for (let i = 0; i <= segs; i++) {
+            const t = i / segs;
+            const aa = lerp(a0, a1, t);
+            const jit = i === 0 || i === segs ? 0 : (Math.random() - 0.5) * 16;
+            const rr = arc.radius + jit;
+            const px = Math.cos(aa) * rr;
+            const py = Math.sin(aa) * rr;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = '#e6fbff';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+      });
+    }
+
+    drawWindStreaks(ctx, state) {
+      const a = state.windAngle;
+      const cos = Math.cos(a);
+      const sin = Math.sin(a);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.65, state.windActive * 0.62);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 16; i++) {
+        const phase = ((state.time * 420 + i * 97) % 760) - 380;
+        const lane = ((i * 53) % 620) - 310;
+        const sx = cos * phase - sin * lane;
+        const sy = sin * phase + cos * lane;
+        const len = 36 + (i % 4) * 14;
+        ctx.lineWidth = i % 3 === 0 ? 2.8 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + cos * len, sy + sin * len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawTrail(ctx, state) {
+      const trail = state.trail;
+      if (trail.length < 2) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) {
+        const p0 = trail[i - 1];
+        const p1 = trail[i];
+        const t = i / trail.length;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        const speedTint = clamp((state.gForce - 1.5) / 4.2, 0, 1);
+        const r = Math.round(lerp(255, 244, speedTint));
+        const g = Math.round(lerp(255, 108, speedTint));
+        const b = Math.round(lerp(255, 42, speedTint));
+        ctx.strokeStyle = `rgba(${r},${g},${b},${t * 0.42})`;
+        ctx.lineWidth = 2 + t * 9 * (0.45 + speedTint * 0.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawRotorAndCable(ctx, state) {
+      const boomAngle = state.theta;
+      const gx = state.gx;
+      const gy = state.gy;
+      const tension = state.tensionRatio;
+      const isHot = tension > 0.72;
+      const isCrit = tension > 0.9;
+
+      // Sheave pulley wheel position at end of short rotating mast boom
+      const sx = Math.cos(boomAngle) * SHEAVE_DIST;
+      const sy = Math.sin(boomAngle) * SHEAVE_DIST;
+
+      // 1) Braided tensioned steel cable (from sheave groove out to gondola)
+      if (!state.snapped) {
+        const dx = gx - sx;
+        const dy = gy - sy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = -dy / dist;
+        const ny = dx / dist;
+
+        // Cable drop shadow
+        ctx.save();
+        const elev = 6 + clamp(state.gForce * 2.2, 0, 12);
+        ctx.beginPath();
+        ctx.moveTo(sx + 6, sy + 8);
+        ctx.lineTo(gx + elev * 0.7, gy + elev);
+        ctx.strokeStyle = 'rgba(20, 24, 28, 0.24)';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Main steel wire with subtle transverse vibration at high tension
+        const cableColor = isCrit ? '#ff3d2e' : isHot ? '#f29a24' : '#2a323b';
+        const sheenColor = isCrit ? '#ffd0a6' : isHot ? '#ffe59c' : '#8b99a8';
+
+        ctx.save();
+        ctx.beginPath();
+        const segs = isHot ? 14 : 2;
+        for (let i = 0; i <= segs; i++) {
+          const u = i / segs;
+          let vib = 0;
+          if (isHot && i > 0 && i < segs) {
+            const amp = (tension - 0.7) * 9.5;
+            vib = Math.sin(u * Math.PI) * Math.sin(state.time * 65 + u * 18) * amp;
+          }
+          const px = sx + dx * u + nx * vib;
+          const py = sy + dy * u + ny * vib;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = cableColor;
+        ctx.lineWidth = 4.6;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        ctx.strokeStyle = sheenColor;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = state.r * 1.4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      } else {
+        // Snapped cable recoil whip stub
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        const whip = state.snapTimer * 28;
+        ctx.quadraticCurveTo(
+          sx + Math.cos(boomAngle + 0.6) * 48,
+          sy + Math.sin(boomAngle + 0.6) * 48,
+          sx + Math.cos(boomAngle - Math.sin(whip) * 0.7) * 86,
+          sy + Math.sin(boomAngle - Math.sin(whip) * 0.7) * 86
+        );
+        ctx.strokeStyle = '#ff4b38';
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2) Central rotating rotor housing + boom + coiled cable drum + brass sheave
+      ctx.save();
+      ctx.rotate(boomAngle);
+
+      // Boom arm drop shadow
+      ctx.fillStyle = 'rgba(18, 22, 26, 0.28)';
+      ctx.fillRect(-16 + 7, -14 + 9, SHEAVE_DIST + 26, 28);
+
+      // Steel boom fork holding the sheave
+      ctx.fillStyle = '#2d353e';
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-24, -15, SHEAVE_DIST + 34, 30, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Machined steel lightening slot
+      ctx.fillStyle = '#1d2329';
+      ctx.fillRect(10, -5, 22, 10);
+
+      // Internal cable line running from winch drum to brass sheave
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(SHEAVE_DIST, -SHEAVE_RADIUS * 0.65);
+      ctx.strokeStyle = '#6c7988';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Machined brass grooved sheave pulley wheel at SHEAVE_DIST
+      ctx.save();
+      ctx.translate(SHEAVE_DIST, 0);
+      ctx.rotate(state.sheaveAngle);
+      ctx.beginPath();
+      ctx.arc(0, 0, SHEAVE_RADIUS, 0, Math.PI * 2);
+      ctx.fillStyle = isCrit ? '#ff6438' : '#d4a23c';
+      ctx.fill();
+      ctx.strokeStyle = '#1c180f';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Inner groove ring
+      ctx.beginPath();
+      ctx.arc(0, 0, SHEAVE_RADIUS - 3.6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#735314';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Rotating spokes on brass sheave
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (SHEAVE_RADIUS - 4), Math.sin(a) * (SHEAVE_RADIUS - 4));
+        ctx.strokeStyle = '#5c410d';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      ctx.fillStyle = '#252b32';
+      ctx.fill();
+      ctx.restore();
+
+      // Dynamic winch coil drum (thickness shrinks as cable pays out!)
+      const level = state.level;
+      const reeledRatio = 1 - clamp((state.r - level.minRadius) / (level.maxRadius - level.minRadius), 0, 1);
+      const drumOuterR = 17 + reeledRatio * 13;
+
+      ctx.beginPath();
+      ctx.arc(0, 0, 33, 0, Math.PI * 2);
+      ctx.fillStyle = '#262d35';
+      ctx.fill();
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // Coiled steel cable wraps on drum
+      ctx.beginPath();
+      ctx.arc(0, 0, drumOuterR, 0, Math.PI * 2);
+      ctx.fillStyle = '#566370';
+      ctx.fill();
+      for (let rr = 18; rr < drumOuterR; rr += 3.2) {
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(220, 232, 242, 0.28)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Central drive cap & live warning beacon
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#38434e';
+      ctx.fill();
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Rotating direction chevrons on hub cap
+      ctx.fillStyle = '#f2c45a';
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(5, -4);
+      ctx.lineTo(5, 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Central status lamp (green idle / amber braking or warn / red critical)
+      const lampColor = isCrit ? '#ff3324' : state.braking ? '#f2c45a' : isHot ? '#f4861e' : '#2dd496';
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = lampColor;
+      ctx.fill();
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    drawGondola(ctx, state) {
+      const gx = state.gx;
+      const gy = state.gy;
+      const angle = state.gondolaAngle;
+      const invulnBlink = state.invuln > 0 && Math.floor(state.invuln * 18) % 2 === 0;
+      const lift = clamp(state.gForce * 2.4, 2, 14);
+      const scaleLift = 1 + lift * 0.011;
+
+      // Ground drop shadow (offset increases with centrifugal lift!)
+      ctx.save();
+      ctx.translate(gx + lift * 0.85, gy + lift * 1.15);
+      ctx.rotate(angle);
+      ctx.beginPath();
+      ctx.roundRect(-14, -18, 28, 36, 9);
+      ctx.fillStyle = 'rgba(18, 22, 26, 0.28)';
+      ctx.fill();
+      ctx.restore();
+
+      // Gondola pod body
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(angle);
+      ctx.scale(scaleLift, scaleLift);
+      if (invulnBlink) ctx.globalAlpha = 0.55;
+
+      // Cable shackle clevis pointing inward toward central sheave
+      ctx.fillStyle = '#2d353e';
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-19, -5, 9, 10);
+      ctx.strokeRect(-19, -5, 9, 10);
+
+      // Side stabilizer fins
+      ctx.fillStyle = '#252c34';
+      ctx.fillRect(-8, -22, 12, 5);
+      ctx.fillRect(-8, 17, 12, 5);
+
+      // Safety-orange main fuselage capsule
+      const bodyGrad = ctx.createLinearGradient(-14, -16, 14, 16);
+      bodyGrad.addColorStop(0, '#ff7d45');
+      bodyGrad.addColorStop(0.55, '#f4581e');
+      bodyGrad.addColorStop(1, '#b8360a');
+      ctx.beginPath();
+      ctx.roundRect(-14, -18, 28, 36, 9);
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#1a1f24';
+      ctx.stroke();
+
+      // Brushed white hatch stripe across cabin
+      ctx.fillStyle = '#f3efe6';
+      ctx.fillRect(-6, -15, 7, 30);
+
+      // Tinted curved forward cockpit canopy
+      ctx.beginPath();
+      ctx.roundRect(1, -11, 10, 22, 5);
+      ctx.fillStyle = '#1f2b36';
+      ctx.fill();
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Canopy specular highlight glint
+      ctx.beginPath();
+      ctx.roundRect(3, -8, 3.2, 12, 2);
+      ctx.fillStyle = 'rgba(200, 235, 255, 0.52)';
+      ctx.fill();
+
+      // Tail LED beacon
+      ctx.beginPath();
+      ctx.arc(-10, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = state.braking ? '#ffde59' : '#6cf0bf';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    drawDiegeticMeter(ctx, state) {
+      const obj = state.objectives[state.objectiveIndex];
+      if (!obj || state.snapped || (obj.type !== 'hold' && obj.type !== 'dock')) return;
+
+      const x = state.gx;
+      const y = state.gy - 34;
+      const inBand = state.inHoldBand;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = 'rgba(24, 29, 35, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(-34, -11, 68, 20, 6);
+      ctx.fill();
+      ctx.strokeStyle = inBand ? '#1ea87a' : '#f2c45a';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = inBand ? '#7df0c7' : '#fff';
+      let txt = `${state.gForce.toFixed(1)}G`;
+      if (obj.type === 'hold') {
+        if (state.gForce < obj.minG) txt = '▲ SPIN';
+        else if (state.gForce > obj.maxG) txt = '▼ BRAKE';
+        else txt = '✓ HOLD';
+      } else if (obj.type === 'dock') {
+        if (state.gForce > obj.maxG) txt = '▼ BRAKE';
+        else txt = '✓ DOCK';
+      }
+      ctx.fillText(txt, 0, -1);
+      ctx.restore();
+    }
+
+    drawParticles(ctx, state) {
+      for (let i = 0; i < state.particles.length; i++) {
+        const p = state.particles[i];
+        const a = clamp(p.life / p.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = a;
+        if (p.kind === 'ring') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size + (1 - a) * 34, 0, Math.PI * 2);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = 3 * a + 1;
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.45 + a * 0.55), 0, Math.PI * 2);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    drawCallouts(ctx, state) {
+      state.callouts.forEach((c) => {
+        const a = clamp(c.life / c.maxLife, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.font = '800 18px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(20, 24, 28, 0.85)';
+        ctx.strokeText(c.text, c.x, c.y);
+        ctx.fillStyle = c.color;
+        ctx.fillText(c.text, c.x, c.y);
+        ctx.restore();
+      });
+    }
+  }
+
+  window.GameRenderer = GameRenderer;
+})();
