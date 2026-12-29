@@ -956,7 +956,9 @@
         rigBOres: [],
         crossBeltTimer: 0,
         crossBeltDir: 1,
-        crossBeltOffset: 0
+        crossBeltOffset: 0,
+        autoBeltTimer: 0,
+        autoBeltWarned: false
       };
 
       // Pre-seed Rig B separate collector rings with vivid mixed ores on dual-centrifuge levels
@@ -1006,7 +1008,10 @@
         // Additional high-altitude mountain ores introduced on Gale Ridge+
         { type: 'titanium', color: '#8f84b5', hi: '#dfd6f7', value: 1.7, rho: 4.85, targetRing: 0, tag: 'Ti' },
         { type: 'malachite', color: '#2aa86e', hi: '#86f2bf', value: 1.9, rho: 6.75, targetRing: 1, tag: 'Ma' },
-        { type: 'platinum', color: '#c4d2e0', hi: '#ffffff', value: 2.8, rho: 12.60, targetRing: 2, tag: 'Pt' }
+        { type: 'platinum', color: '#c4d2e0', hi: '#ffffff', value: 2.8, rho: 12.60, targetRing: 2, tag: 'Pt' },
+        // Complex storm ore combination introduced on Storm Reversal+
+        { type: 'pyrite', color: '#b59a45', hi: '#ebd684', value: 0.9, rho: 5.02, targetRing: 0, tag: 'Py' },
+        { type: 'tungsten', color: '#5c524a', hi: '#ba9f88', value: 3.2, rho: 13.80, targetRing: 2, tag: 'W' }
       ];
       const RING_RADII = [354, 366, 378];
       const r = Math.random();
@@ -1014,6 +1019,9 @@
       if (st.level.simpleOres) {
         // Level 1 beginner mix: just 2 unmistakably contrasting ores (light Quartz vs heavy Gold)
         spec = r < 0.52 ? fullPalette[4] : fullPalette[2];
+      } else if (st.level.complexOres) {
+        // Full 10-ore complex storm combination (including deceptive Pyrite & ultra-dense Tungsten!)
+        spec = fullPalette[Math.floor(r * fullPalette.length)];
       } else if (st.level.extraOres) {
         // Expanded 8-ore mix including Titanium, Malachite & Platinum!
         spec = r < 0.16 ? fullPalette[0]
@@ -1224,6 +1232,33 @@
       }
       if (st.beltWarnTimer > 0) {
         st.beltWarnTimer = Math.max(0, st.beltWarnTimer - dt);
+      }
+
+      // Periodic automatic adjacent conveyor reversal (Level 4 Storm Reversal!)
+      if (!isAttract && st.level.autoBeltInterval) {
+        st.autoBeltTimer += dt;
+        const interval = st.level.autoBeltInterval;
+        if (!st.autoBeltWarned && st.autoBeltTimer >= interval - 2.0) {
+          st.autoBeltWarned = true;
+          st.beltRevArmed = true;
+          this.sound.playLockTick(0.6);
+          this.showBanner('⚠ AUTO BELT REVERSAL IN 2s!', '', 1.8);
+        }
+        if (st.autoBeltTimer >= interval) {
+          st.autoBeltTimer = 0;
+          st.autoBeltWarned = false;
+          st.beltRevArmed = false;
+          st.beltDirs.upperIn *= -1;
+          st.beltDirs.upperOut *= -1;
+          st.beltWarnTimer = 3.0;
+          const inLabel = st.beltDirs.upperIn > 0 ? 'FWD ▸' : '◂ REV';
+          const outLabel = st.beltDirs.upperOut > 0 ? 'FWD ▸' : '◂ REV';
+          this.sound.playClang(0.45);
+          this.addCallout(-470, -10, `STORM ${inLabel}`, '#ff9f43');
+          this.addCallout(472, -16, `STORM ${outLabel}`, '#ff9f43');
+          this.showBanner(`⚠ BELTS REVERSED (${inLabel} / ${outLabel})`, 'danger', 2.4);
+          this.syncMachineryUI();
+        }
       }
 
       // Density Drum controls fluid medium specific gravity rho_fluid (1.5 .. 5.2 g/cm³)
@@ -1990,11 +2025,22 @@
       }
 
       const swayMult = lv.swayFactor || 1.0;
-      const targetLag = clamp((-alpha * 0.042 + windTangential * 0.18) * swayMult, -0.48, 0.48);
+      const instability = lv.cableInstability || 0;
+      const flutterLag = instability > 0
+        ? (Math.sin(st.time * 7.8) * 0.085 + Math.sin(st.time * 13.4) * 0.045) * instability * (0.45 + st.windActive * 0.55)
+        : 0;
+      const flutterR = instability > 0
+        ? Math.sin(st.time * 9.2) * 14 * instability * (0.4 + st.windActive * 0.5) * dt
+        : 0;
+      if (flutterR !== 0) {
+        st.r = clamp(st.r + flutterR, lv.minRadius, lv.maxRadius);
+      }
+
+      const targetLag = clamp((-alpha * 0.042 + windTangential * 0.18 + flutterLag) * swayMult, -0.52, 0.52);
       const springK = (36 + st.gForce * 8) / (0.8 + swayMult * 0.22);
-      const damper = Math.max(4.6, 8.5 / Math.sqrt(swayMult));
+      const damper = Math.max(4.1, 8.5 / Math.sqrt(swayMult));
       st.lagVel += ((targetLag - st.lag) * springK - st.lagVel * damper) * dt;
-      st.lag = clamp(st.lag + st.lagVel * dt, -0.52, 0.52);
+      st.lag = clamp(st.lag + st.lagVel * dt, -0.56, 0.56);
 
       st.prevGx = st.gx;
       st.prevGy = st.gy;

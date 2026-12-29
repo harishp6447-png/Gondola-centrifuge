@@ -198,43 +198,50 @@
     {
       id: 4,
       code: 'L4',
-      name: 'Counter-Boom',
-      shortName: 'Counter',
-      banner: 'Duck inside the counter-arm & timed steam vents',
-      parTime: 35,
-      maxTime3Star: 27,
+      name: 'Storm Reversal',
+      shortName: 'Storm Rev',
+      banner: '60s countdown · Auto belt reversals, fierce gusts & unstable cable!',
+      timeLimit: 60,
+      parTime: 42,
+      maxTime3Star: 30,
+      autoBeltInterval: 8.0,
+      conveyorSpeedMult: 1.8,
+      swayFactor: 2.05,
+      cableInstability: 1.0,
+      extraOres: true,
+      complexOres: true,
+      maxOres: 68,
       hull: 3,
-      startRadius: 150,
+      startRadius: 155,
       startAngle: -90 * DEG,
       startOmega: 0.9,
       minRadius: 68,
       maxRadius: 335,
-      tensionLimitG: 5.9,
-      heatRate: 0.62,
-      coolRate: 0.48,
-      motorTorque: 2.6,
+      tensionLimitG: 6.1,
+      heatRate: 0.6,
+      coolRate: 0.5,
+      motorTorque: 2.7,
       dragCoeff: 0.082,
-      winchMaxSpeed: 215,
+      winchMaxSpeed: 222,
       theme: {
-        deckA: '#dbd3c8',
-        deckB: '#c4b8a8',
-        accent: '#d97714',
-        ringTint: 'rgba(66, 48, 34, 0.14)',
-        skyBg: '#b3a594'
+        deckA: '#d4ccc2',
+        deckB: '#b9aea2',
+        accent: '#d95b14',
+        ringTint: 'rgba(66, 44, 34, 0.16)',
+        skyBg: '#8e847c'
       },
       objectives: [
-        { type: 'gate', radius: 282, angle: -40 * DEG, halfWidth: 32, arcSpan: 34 * DEG, minG: 0.7, label: 'G1' },
-        { type: 'beacon', radius: 112, angle: 95 * DEG, radiusTol: 32, label: 'G2' },
-        { type: 'gate', radius: 222, angle: 195 * DEG, halfWidth: 30, arcSpan: 36 * DEG, minG: 0.8, label: 'G3' },
-        { type: 'beacon', radius: 300, angle: 28 * DEG, radiusTol: 34, label: 'G4' },
-        { type: 'gate', radius: 126, angle: -125 * DEG, halfWidth: 30, arcSpan: 38 * DEG, minG: 1.0, label: 'G5' },
-        { type: 'gate', radius: 256, angle: 120 * DEG, halfWidth: 32, arcSpan: 34 * DEG, minG: 1.1, label: 'G6' }
+        { type: 'gate', radius: 282, angle: -40 * DEG, halfWidth: 34, arcSpan: 36 * DEG, minG: 0.7, label: 'G1' },
+        { type: 'beacon', radius: 112, angle: 95 * DEG, radiusTol: 34, label: 'G2' },
+        { type: 'gate', radius: 222, angle: 195 * DEG, halfWidth: 32, arcSpan: 38 * DEG, minG: 0.85, label: 'G3' },
+        { type: 'beacon', radius: 298, angle: 28 * DEG, radiusTol: 34, label: 'G4' },
+        { type: 'gate', radius: 128, angle: -125 * DEG, halfWidth: 32, arcSpan: 38 * DEG, minG: 1.0, label: 'G5' },
+        { type: 'gate', radius: 256, angle: 120 * DEG, halfWidth: 34, arcSpan: 36 * DEG, minG: 1.1, label: 'G6' }
       ],
       pylons: [
         { radius: 185, angle: 55 * DEG, size: 19 }
       ],
       booms: [
-        // Sweeping counter-barrier on outer ring band (safe to duck inside r < innerR or outside r > outerR)
         { innerR: 158, outerR: 252, width: 16, angle: 120 * DEG, omega: -0.95 }
       ],
       steamVents: [
@@ -242,7 +249,13 @@
         { angle: 165 * DEG, innerR: 145, outerR: 340, halfArc: 13 * DEG, period: 5.2, phase: 2.6, activeDuration: 1.4, telegraph: 1.0 }
       ],
       arcs: [],
-      wind: null,
+      wind: {
+        basePeriod: 4.6,
+        gustDuration: 2.9,
+        strength: 1.95,
+        steady: 0.45,
+        angleBase: -18 * DEG
+      },
       dock: null
     },
     {
