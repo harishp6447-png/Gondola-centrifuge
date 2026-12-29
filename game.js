@@ -39,7 +39,9 @@
       this.levels = window.LEVELS;
       this.progress = this.loadProgress();
       this.settings = this.loadSettings();
-      this.selectedLevelIdx = clamp(this.progress.highestUnlocked - 1, 0, this.levels.length - 1);
+      const maxUnlockedIdx = clamp(this.progress.highestUnlocked - 1, 0, this.levels.length - 1);
+      const savedIdx = typeof this.progress.lastPlayedLevel === 'number' ? this.progress.lastPlayedLevel : maxUnlockedIdx;
+      this.selectedLevelIdx = clamp(savedIdx, 0, maxUnlockedIdx);
 
       this.mode = 'title'; // 'title' | 'playing' | 'paused' | 'complete' | 'failed' | 'exited'
       this.activeSubModal = null; // null | 'levels' | 'instructions' | 'settings'
@@ -556,12 +558,7 @@
           return;
         }
         this.disarmReset();
-        this.progress = {
-          highestUnlocked: 1,
-          stars: [0, 0, 0, 0, 0],
-          bestTimes: [null, null, null, null, null],
-          bestScores: [0, 0, 0, 0, 0]
-        };
+        this.progress = this.defaultProgress();
         this.saveProgress();
         this.selectedLevelIdx = 0;
         this.initStateForLevel(0, this.mode === 'title');
@@ -705,28 +702,60 @@
       });
     }
 
-    loadProgress() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          return {
-            highestUnlocked: clamp(parsed.highestUnlocked || 1, 1, this.levels.length),
-            stars: Array.isArray(parsed.stars) ? parsed.stars : [0, 0, 0, 0, 0],
-            bestTimes: Array.isArray(parsed.bestTimes) ? parsed.bestTimes : [null, null, null, null, null],
-            bestScores: Array.isArray(parsed.bestScores) ? parsed.bestScores : [0, 0, 0, 0, 0]
-          };
-        }
-      } catch (_) {}
+    defaultProgress() {
+      const n = this.levels.length;
       return {
         highestUnlocked: 1,
-        stars: [0, 0, 0, 0, 0],
-        bestTimes: [null, null, null, null, null],
-        bestScores: [0, 0, 0, 0, 0]
+        completedStages: Array(n).fill(false),
+        stars: Array(n).fill(0),
+        bestTimes: Array(n).fill(null),
+        bestScores: Array(n).fill(0),
+        totalStars: 0,
+        totalScore: 0,
+        lastPlayedLevel: 0,
+        updatedAt: Date.now()
       };
     }
 
+    loadProgress() {
+      const base = this.defaultProgress();
+      const n = this.levels.length;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          const stars = Array(n).fill(0).map((_, i) => clamp(Number(p.stars?.[i]) || 0, 0, 3));
+          const bestTimes = Array(n).fill(null).map((_, i) => (typeof p.bestTimes?.[i] === 'number' && isFinite(p.bestTimes[i]) ? p.bestTimes[i] : null));
+          const bestScores = Array(n).fill(0).map((_, i) => Math.max(0, Math.round(Number(p.bestScores?.[i]) || 0)));
+          const completedStages = Array(n).fill(false).map((_, i) => Boolean(p.completedStages?.[i]) || stars[i] > 0 || bestTimes[i] !== null);
+
+          // Automatically guarantee sequential unlocking from completed stages
+          let highest = clamp(Number(p.highestUnlocked) || 1, 1, n);
+          for (let i = 0; i < n - 1; i++) {
+            if (completedStages[i] && highest < i + 2) highest = i + 2;
+          }
+
+          return {
+            highestUnlocked: highest,
+            completedStages,
+            stars,
+            bestTimes,
+            bestScores,
+            totalStars: stars.reduce((a, b) => a + b, 0),
+            totalScore: bestScores.reduce((a, b) => a + b, 0),
+            lastPlayedLevel: clamp(Number(p.lastPlayedLevel) || 0, 0, highest - 1),
+            updatedAt: Number(p.updatedAt) || Date.now()
+          };
+        }
+      } catch (_) {}
+      return base;
+    }
+
     saveProgress() {
+      if (!this.progress) return;
+      this.progress.totalStars = (this.progress.stars || []).reduce((a, b) => a + (b || 0), 0);
+      this.progress.totalScore = (this.progress.bestScores || []).reduce((a, b) => a + (b || 0), 0);
+      this.progress.updatedAt = Date.now();
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
       } catch (_) {}
@@ -826,6 +855,7 @@
 
       this.levels.forEach((lv, idx) => {
         const unlocked = idx + 1 <= this.progress.highestUnlocked;
+        const cleared = Boolean(this.progress.completedStages?.[idx]);
         const stars = this.progress.stars[idx] || 0;
         const bestTime = this.progress.bestTimes[idx];
         const bestScore = this.progress.bestScores[idx] || 0;
@@ -839,6 +869,8 @@
           : lv.unlimitedTime ? '∞ TIME'
           : lv.timeLimit ? `${lv.timeLimit}s LIMIT`
           : `PAR ${lv.parTime}s`;
+        const statusCls = cleared ? 'cleared' : unlocked ? '' : 'locked';
+        const statusTxt = cleared ? '✓ CLEARED' : unlocked ? 'UNLOCKED' : '🔒 LOCKED';
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -850,7 +882,7 @@
           <div class="tile-top-row">
             <div class="tile-code-group">
               <span class="tile-num">${lv.code}</span>
-              <span class="tile-lock-badge ${unlocked ? '' : 'locked'}">${unlocked ? 'UNLOCKED' : '🔒 LOCKED'}</span>
+              <span class="tile-lock-badge ${statusCls}">${statusTxt}</span>
             </div>
             <span class="tile-diff-badge ${diffCls}">${diffText}</span>
           </div>
@@ -888,9 +920,10 @@
         this.elTotalScore.textContent = `SCORE ${totalScore.toLocaleString()}`;
       }
       const selLv = this.levels[this.selectedLevelIdx];
+      const clearedCount = (this.progress.completedStages || []).filter(Boolean).length;
       if (this.elSelectedLevelSummary && selLv) {
         const modeTxt = selLv.unlimitedTime ? '∞ TIME' : selLv.timeLimit ? `${selLv.timeLimit}s LIMIT` : `PAR ${selLv.parTime}s`;
-        this.elSelectedLevelSummary.textContent = `${selLv.code} · ${selLv.name.toUpperCase()} · ${selLv.difficulty || 'NORMAL'} · ${modeTxt}`;
+        this.elSelectedLevelSummary.textContent = `CLEARED ${clearedCount}/${this.levels.length} · ${selLv.code} ${selLv.name.toUpperCase()} (${modeTxt})`;
       }
       if (this.elBtnLaunchSelected && selLv) {
         this.elBtnLaunchSelected.textContent = `LAUNCH ${selLv.code}`;
@@ -1717,6 +1750,8 @@
 
     startLevel(idx) {
       this.selectedLevelIdx = idx;
+      this.progress.lastPlayedLevel = idx;
+      this.saveProgress();
       this.activeSubModal = null;
       this.settingsReturnTo = 'title';
       this.hideAllOverlays();
@@ -1798,19 +1833,32 @@
         : Math.max(0, Math.round(((lv.timeLimit || lv.parTime * 2) - st.elapsed) * 12));
       const runScore = (lv.id * 400) + (stars * 300) + (st.hull * 150) + Math.round(st.oreTons * 18) + accBonus + timeBonus;
 
+      if (!Array.isArray(this.progress.completedStages)) this.progress.completedStages = Array(this.levels.length).fill(false);
+      if (!Array.isArray(this.progress.bestScores)) this.progress.bestScores = Array(this.levels.length).fill(0);
+
+      const prevBestScore = this.progress.bestScores[idx] || 0;
+      const isNewHighScore = runScore > prevBestScore;
+      const prevUnlocked = this.progress.highestUnlocked;
+      const justUnlocked = idx + 1 < this.levels.length && prevUnlocked < idx + 2;
+
+      this.progress.completedStages[idx] = true;
       this.progress.stars[idx] = Math.max(this.progress.stars[idx] || 0, stars);
       if (this.progress.bestTimes[idx] === null || st.elapsed < this.progress.bestTimes[idx]) {
         this.progress.bestTimes[idx] = st.elapsed;
       }
-      if (!Array.isArray(this.progress.bestScores)) this.progress.bestScores = [0, 0, 0, 0, 0];
-      this.progress.bestScores[idx] = Math.max(this.progress.bestScores[idx] || 0, runScore);
-      if (idx + 2 > this.progress.highestUnlocked && idx + 1 < this.levels.length) {
+      this.progress.bestScores[idx] = Math.max(prevBestScore, runScore);
+      if (justUnlocked) {
         this.progress.highestUnlocked = idx + 2;
+        this.progress.lastPlayedLevel = idx + 1;
+      } else {
+        this.progress.lastPlayedLevel = idx;
       }
       this.saveProgress();
 
       const isFinal = idx === this.levels.length - 1;
-      this.elCompleteEyebrow.textContent = isFinal ? 'ALL 5 SECTORS CERTIFIED' : `${lv.code} SECTOR CLEARED · SCORE ${runScore.toLocaleString()}`;
+      this.elCompleteEyebrow.textContent = isFinal
+        ? 'ALL 5 SECTORS CERTIFIED'
+        : `${lv.code} CLEARED · SCORE ${runScore.toLocaleString()}${isNewHighScore ? ' (NEW BEST!)' : ''}`;
       this.elCompleteTitle.textContent = isFinal ? 'CENTRIFUGE MASTER' : `${lv.name.toUpperCase()} DONE`;
       this.elCompleteStars.innerHTML = [0, 1, 2]
         .map((i) => `<span class="${i < stars ? 'earned' : ''}">★</span>`)
@@ -1819,16 +1867,20 @@
       this.elStatPeakG.textContent = `${st.peakG.toFixed(1)}G`;
       this.elStatHull.textContent = `${st.hull}/${lv.hull}`;
 
+      const unlockMsg = justUnlocked
+        ? ` 🔓 ${this.levels[idx + 1].code} · ${this.levels[idx + 1].name} unlocked!`
+        : '';
+
       if (stars === 3) {
-        this.elCompleteNote.textContent = lv.unlimitedTime
-          ? 'Calm training complete — ready for Level 2!'
-          : 'Flawless engineering run — full 3-star rating!';
+        this.elCompleteNote.textContent = (lv.unlimitedTime
+          ? 'Calm training saved — full 3★!'
+          : 'Flawless run — progress saved with 3★!') + unlockMsg;
       } else if (stars === 2) {
-        this.elCompleteNote.textContent = lv.unlimitedTime
-          ? 'Great job! Zero hull hits earns all 3★.'
-          : `3★ goal: under ${lv.maxTime3Star}s with zero hull damage.`;
+        this.elCompleteNote.textContent = (lv.unlimitedTime
+          ? 'Saved! Zero hull hits earns all 3★.'
+          : `Saved! 3★ goal: under ${lv.maxTime3Star}s with zero hits.`) + unlockMsg;
       } else {
-        this.elCompleteNote.textContent = `2★ goal: finish under ${lv.parTime}s.`;
+        this.elCompleteNote.textContent = `Saved! 2★ goal: finish under ${lv.parTime}s.` + unlockMsg;
       }
 
       if (this.elGuideCard) this.elGuideCard.classList.add('hidden');

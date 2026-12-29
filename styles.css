@@ -825,6 +825,12 @@ body {
   border: 1px solid rgba(30, 168, 122, 0.42);
 }
 
+.tile-lock-badge.cleared {
+  background: #1ea87a;
+  color: #08241b;
+  border-color: #106347;
+}
+
 .tile-lock-badge.locked {
   background: rgba(29, 35, 41, 0.12);
   color: #4b5561;
