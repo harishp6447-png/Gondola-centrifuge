@@ -1761,6 +1761,9 @@
       this.guideDismissed = false;
       this.wheelWinchImpulse = 0;
       this.initStateForLevel(idx, false);
+      if (this.state.level && this.state.level.environment) {
+        this.sound.setLevelTheme(this.state.level.environment.id);
+      }
       this.mode = 'playing';
       this.applyTouchDeckVisibility();
       this.syncAudioUI();
@@ -1893,6 +1896,7 @@
     failLevel(title, reason) {
       this.mode = 'failed';
       this.sound.updateLoops({ active: false });
+      this.sound.playDefeat();
       const st = this.state;
       this.elFailTitle.textContent = title;
       this.elFailReason.textContent = reason;

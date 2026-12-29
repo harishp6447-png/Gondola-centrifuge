@@ -27,6 +27,7 @@
       this.musicTimer = null;
       this.musicStep = 0;
       this.musicActive = false;
+      this.currentTheme = 'meadow';
 
       // Persisted audio prefs
       this.sfxEnabled = true;
@@ -258,19 +259,68 @@
       this.syncGains();
     }
 
-    // Tasteful procedural alpine-industrial synth pulse (D minor / Dorian)
+    setLevelTheme(themeId) {
+      const next = themeId || 'meadow';
+      if (this.currentTheme === next) return;
+      this.currentTheme = next;
+      if (this.musicActive) {
+        this.stopMusic();
+        this.startMusic();
+      }
+    }
+
+    // Procedural royalty-free mountain-industrial themes per level environment
     startMusic() {
       if (this.musicActive || !this.unlocked || !this.ctx || !this.musicEnabled) return;
       this.musicActive = true;
-      const stepMs = 310; // ~96.7 BPM eighth notes
 
-      const bassNotes = [73.42, 73.42, 87.31, 98.0, 110.0, 98.0, 87.31, 82.41];
-      const arpNotes = [
-        293.66, 440.0, 349.23, 523.25,
-        293.66, 392.0, 329.63, 440.0,
-        261.63, 392.0, 329.63, 493.88,
-        220.0, 329.63, 293.66, 392.0
-      ];
+      const themes = {
+        meadow: {
+          stepMs: 360,
+          wave: 'triangle',
+          bass: [98.0, 98.0, 110.0, 123.47, 130.81, 110.0, 98.0, 82.41],
+          arp: [392.0, 493.88, 587.33, 493.88, 329.63, 440.0, 523.25, 440.0, 392.0, 587.33, 659.25, 587.33, 329.63, 392.0, 493.88, 392.0],
+          cutoff: 1200,
+          tickFreq: 4800
+        },
+        gale: {
+          stepMs: 280,
+          wave: 'triangle',
+          bass: [82.41, 82.41, 98.0, 110.0, 123.47, 110.0, 98.0, 73.42],
+          arp: [329.63, 392.0, 493.88, 587.33, 329.63, 440.0, 392.0, 493.88, 293.66, 392.0, 493.88, 440.0, 246.94, 329.63, 392.0, 329.63],
+          cutoff: 1450,
+          tickFreq: 5600
+        },
+        glacier: {
+          stepMs: 330,
+          wave: 'sine',
+          bass: [110.0, 87.31, 98.0, 82.41],
+          arp: [440.0, 523.25, 659.25, 783.99, 349.23, 440.0, 523.25, 659.25, 392.0, 493.88, 587.33, 739.99, 329.63, 392.0, 493.88, 659.25],
+          cutoff: 1800,
+          tickFreq: 6800
+        },
+        storm: {
+          stepMs: 250,
+          wave: 'sawtooth',
+          bass: [65.41, 65.41, 77.78, 87.31, 98.0, 77.78, 73.42, 65.41],
+          arp: [261.63, 311.13, 392.0, 523.25, 261.63, 349.23, 311.13, 392.0, 233.08, 293.66, 349.23, 466.16, 196.0, 261.63, 311.13, 392.0],
+          cutoff: 980,
+          tickFreq: 4200
+        },
+        foundry: {
+          stepMs: 238,
+          wave: 'sawtooth',
+          bass: [73.42, 73.42, 77.78, 73.42, 87.31, 77.78, 73.42, 65.41],
+          arp: [293.66, 311.13, 440.0, 466.16, 293.66, 440.0, 349.23, 311.13, 261.63, 349.23, 392.0, 466.16, 220.0, 293.66, 311.13, 440.0],
+          cutoff: 880,
+          tickFreq: 3600
+        }
+      };
+
+      const theme = themes[this.currentTheme] || themes.meadow;
+      const stepMs = theme.stepMs;
+      const bassNotes = theme.bass;
+      const arpNotes = theme.arp;
 
       const scheduleStep = () => {
         if (!this.musicActive || !this.ctx || !this.musicEnabled || this.ctx.state !== 'running') return;
@@ -282,14 +332,14 @@
         const osc = this.ctx.createOscillator();
         const flt = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
-        osc.type = 'triangle';
+        osc.type = theme.wave;
         osc.frequency.setValueAtTime(arpFreq, now);
         flt.type = 'lowpass';
-        flt.frequency.setValueAtTime(1150, now);
-        flt.frequency.exponentialRampToValueAtTime(360, now + 0.28);
+        flt.frequency.setValueAtTime(theme.cutoff, now);
+        flt.frequency.exponentialRampToValueAtTime(Math.max(260, theme.cutoff * 0.32), now + 0.28);
 
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(idx % 4 === 0 ? 0.16 : 0.095, now + 0.015);
+        gain.gain.linearRampToValueAtTime(idx % 4 === 0 ? 0.14 : 0.085, now + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
 
         osc.connect(flt);
@@ -325,9 +375,9 @@
           src.buffer = this.noiseBuf;
           const hpf = this.ctx.createBiquadFilter();
           hpf.type = 'highpass';
-          hpf.frequency.value = 5200;
+          hpf.frequency.value = theme.tickFreq;
           const tGain = this.ctx.createGain();
-          tGain.gain.setValueAtTime(idx % 4 === 3 ? 0.045 : 0.025, now);
+          tGain.gain.setValueAtTime(idx % 4 === 3 ? 0.048 : 0.026, now);
           tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
 
           src.connect(hpf);
@@ -497,20 +547,45 @@
     playVictory() {
       if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
       const now = this.ctx.currentTime;
-      const chord = [261.63, 329.63, 392.0, 523.25];
+      const chord = [261.63, 329.63, 392.0, 523.25, 659.25];
       chord.forEach((freq, i) => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        const t = now + i * 0.08;
+        osc.type = i < 3 ? 'triangle' : 'sine';
+        const t = now + i * 0.09;
         osc.frequency.setValueAtTime(freq, t);
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.22, t + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+        gain.gain.linearRampToValueAtTime(0.24, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
         osc.connect(gain);
         gain.connect(this.sfxGain);
         osc.start(t);
-        osc.stop(t + 0.76);
+        osc.stop(t + 1.0);
+      });
+    }
+
+    playDefeat() {
+      if (!this.unlocked || !this.ctx || !this.sfxEnabled) return;
+      const now = this.ctx.currentTime;
+      const notes = [293.66, 261.63, 220.0, 174.61];
+      notes.forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const flt = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        const t = now + i * 0.16;
+        osc.frequency.setValueAtTime(freq, t);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(750, t);
+        flt.frequency.exponentialRampToValueAtTime(220, t + 0.55);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.18, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.62);
+        osc.connect(flt);
+        flt.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.66);
       });
     }
 
