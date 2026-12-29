@@ -101,6 +101,9 @@
       this.elMachCycleSep = document.getElementById('machCycleSep');
       this.elMachOreTons = document.getElementById('machOreTons');
       this.elMachPurity = document.getElementById('machPurity');
+      this.elCntRing0 = document.getElementById('cntRing0');
+      this.elCntRing1 = document.getElementById('cntRing1');
+      this.elCntRing2 = document.getElementById('cntRing2');
 
       this.elLevelBadge = document.getElementById('hudLevelBadge');
       this.elLevelName = document.getElementById('hudLevelName');
@@ -888,8 +891,12 @@
         sepTrim: 0.68,
         oreTons: 0,
         purity: 84,
+        spinForce: 0.65,
         ores: [],
-        oreCounts: { iron: 0, copper: 0, gold: 0, cobalt: 0, quartz: 0 }
+        oreCounts: { iron: 0, copper: 0, gold: 0, cobalt: 0, quartz: 0 },
+        ringCounts: [0, 0, 0],
+        sortedCorrect: 0,
+        sortedTotal: 0
       };
 
       // Pre-populate mixed ores so conveyor belts are lively immediately on frame 1!
@@ -907,12 +914,13 @@
       if (!st || st.ores.length >= 42) return;
 
       const palette = [
-        { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0 },
-        { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4 },
-        { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2 },
-        { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8 },
-        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6 }
+        { type: 'iron', color: '#6c7f94', hi: '#a3b8ce', value: 1.0, density: 0.46, targetRing: 0, tag: 'Fe' },
+        { type: 'copper', color: '#d46e38', hi: '#f4a36d', value: 1.4, density: 0.74, targetRing: 1, tag: 'Cu' },
+        { type: 'gold', color: '#e6b42e', hi: '#ffea80', value: 2.2, density: 1.12, targetRing: 2, tag: 'Au' },
+        { type: 'cobalt', color: '#2d7cd6', hi: '#82beff', value: 1.8, density: 0.80, targetRing: 1, tag: 'Co' },
+        { type: 'quartz', color: '#9ab8b6', hi: '#def2f0', value: 0.6, density: 0.32, targetRing: 0, tag: 'Qz' }
       ];
+      const RING_RADII = [354, 366, 378];
       // Weighted realistic mixed ore vein distribution
       const r = Math.random();
       const spec = r < 0.28 ? palette[0] : r < 0.52 ? palette[1] : r < 0.70 ? palette[2] : r < 0.86 ? palette[3] : palette[4];
@@ -929,9 +937,15 @@
       st.ores.push({
         id: this.nextOreId++,
         type: spec.type,
+        tag: spec.tag,
         color: spec.color,
         hi: spec.hi,
         value: spec.value,
+        density: spec.density,
+        targetRing: spec.targetRing,
+        currentRing: 0,
+        ringRadius: preseed && stage === 'ring' ? RING_RADII[spec.targetRing] : 354,
+        destRadius: RING_RADII[spec.targetRing],
         stage,
         u,
         lane: (Math.random() - 0.5) * 9,
@@ -945,6 +959,7 @@
     }
 
     updateOres(st, dt, isAttract = false) {
+      const RING_RADII = [354, 366, 378];
       // Automatic spawning rate scales with Density Drum RPM
       const spawnInterval = clamp(0.68 - st.drumDensity * 0.36, 0.26, 0.75);
       this.oreSpawnAccum += dt;
@@ -953,8 +968,13 @@
         this.spawnMixedOre(false, 0);
       }
 
+      // Compute live spin-driven centrifugal separation factor
+      const spinNorm = st.centrifugeActive ? clamp(Math.abs(st.omega) / 3.2, 0, 1.35) : 0.1;
+      const sepAssist = st.sepMode === 2 ? 0.08 : st.sepMode === 1 ? 0.0 : -0.14;
+      st.spinForce = clamp(spinNorm * 0.62 + st.drumDensity * 0.55 + sepAssist * 0.5, 0.08, 1.45);
+
       const inSpd = 0.28 + st.drumDensity * 0.38;
-      const ringSpd = (st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14);
+      const ringSpd = st.centrifugeActive ? 0.34 + Math.min(0.45, Math.abs(st.omega) * 0.14) : 0.14;
       const outSpd = 0.26 + st.sepTrim * 0.32;
 
       for (let i = st.ores.length - 1; i >= 0; i--) {
@@ -973,30 +993,46 @@
           if (o.u >= 1) {
             o.stage = 'ring';
             o.u = 0;
-            o.ringAngle = Math.PI; // enters from West conveyor (-386, 12)
+            o.ringAngle = Math.PI;
+            o.ringRadius = 354;
+            o.currentRing = 0;
           }
         } else if (o.stage === 'ring') {
           o.ringAngle += ringSpd * dt;
           o.u += ringSpd * 0.32 * dt;
-          // In PURE mode, light quartz waste gangue is filtered out mid-ring with dust puff!
-          if (!isAttract && st.sepMode === 2 && o.type === 'quartz' && o.u > 0.48) {
-            this.spawnParticles(
-              Math.cos(o.ringAngle) * 373,
-              Math.sin(o.ringAngle) * 373,
-              3,
-              '#d8eaec',
-              55,
-              2.2,
-              0.3
-            );
-            st.ores.splice(i, 1);
-            continue;
-          }
-          // After sweeping around top/bottom arc toward East discharge chute (~0 rad)
+
+          // Physical spin-driven radial separation into designated ring (0=Inner, 1=Mid, 2=Outer)
+          const sepVal = o.density * st.spinForce * (0.9 + st.sepTrim * 0.22);
+          const destIdx = sepVal < 0.44 ? 0 : sepVal < 0.78 ? 1 : 2;
+          o.currentRing = destIdx;
+          o.destRadius = RING_RADII[destIdx];
+          o.ringRadius += (o.destRadius - o.ringRadius) * Math.min(1, dt * (2.6 + Math.abs(st.omega) * 0.75));
+
+          // Discharge into East collector chute when full sweep completes
           if (o.u >= 1) {
+            const matched = o.currentRing === o.targetRing;
+            if (!isAttract) {
+              st.sortedTotal += 1;
+              st.ringCounts[o.currentRing] = (st.ringCounts[o.currentRing] || 0) + 1;
+              if (matched) {
+                st.sortedCorrect += 1;
+                this.spawnParticles(
+                  Math.cos(o.ringAngle) * o.ringRadius,
+                  Math.sin(o.ringAngle) * o.ringRadius,
+                  4,
+                  o.hi,
+                  72,
+                  2.4,
+                  0.32
+                );
+                if (o.type === 'gold') {
+                  this.addCallout(340, -18, '+Au', '#ffe57a');
+                }
+              }
+            }
             o.stage = 'upperOut';
             o.u = 0;
-            o.sorted = true;
+            o.sorted = matched;
             o.lane = (Math.random() - 0.5) * 9;
           }
         } else if (o.stage === 'upperOut') {
@@ -1004,15 +1040,15 @@
           if (o.u >= 1) {
             o.stage = 'lowerOut';
             o.u = 0;
-            o.refined = true;
+            o.refined = o.sorted;
             o.lane = (Math.random() - 0.5) * 8;
           }
         } else if (o.stage === 'lowerOut') {
           o.u += outSpd * 0.88 * dt;
           if (o.u >= 1) {
             if (!isAttract) {
-              const modeBoost = st.sepMode === 2 ? 1.25 : st.sepMode === 1 ? 1.0 : 0.72;
-              st.oreTons += o.value * 0.14 * modeBoost;
+              const matchBoost = o.sorted ? 1.25 : 0.6;
+              st.oreTons += o.value * 0.14 * matchBoost;
               if (st.oreCounts[o.type] !== undefined) st.oreCounts[o.type] += 1;
             }
             st.ores.splice(i, 1);
@@ -1103,7 +1139,13 @@
       this.elMachSepBar.style.width = `${Math.round(st.sepTrim * 100)}%`;
 
       this.elMachOreTons.textContent = `${st.oreTons.toFixed(1)}t`;
-      this.elMachPurity.textContent = `${Math.round(st.purity)}%`;
+      const liveAcc = st.sortedTotal > 0 ? Math.round((st.sortedCorrect / st.sortedTotal) * 100) : Math.round(st.purity);
+      this.elMachPurity.textContent = `${liveAcc}%`;
+      if (this.elCntRing0) {
+        this.elCntRing0.textContent = String(st.ringCounts[0] || 0);
+        this.elCntRing1.textContent = String(st.ringCounts[1] || 0);
+        this.elCntRing2.textContent = String(st.ringCounts[2] || 0);
+      }
     }
 
     renderIntegrityPips() {

@@ -1499,10 +1499,10 @@
       if (o.stage === 'upperIn') return lerpSeg(-555, 68, -386, 12, o.u, o.lane);
       if (o.stage === 'upperOut') return lerpSeg(386, -12, 558, 56, o.u, o.lane);
       if (o.stage === 'lowerOut') return lerpSeg(525, 118, 695, 165, o.u, o.lane);
-      const rMid = WORLD_RADIUS - 7;
+      const rPos = o.ringRadius ?? 366;
       return {
-        x: Math.cos(o.ringAngle) * rMid,
-        y: Math.sin(o.ringAngle) * rMid
+        x: Math.cos(o.ringAngle) * rPos,
+        y: Math.sin(o.ringAngle) * rPos
       };
     }
 
@@ -1547,60 +1547,83 @@
     }
 
     drawOuterCollectorRing(ctx, state, t) {
-      const rMid = WORLD_RADIUS - 7;
-      const scoopAngle = t * (state.centrifugeActive === false ? 0.08 : 0.28 + Math.abs(state.omega) * 0.08);
-      const sepMode = state.sepMode ?? 1;
-      const oreA = sepMode === 2 ? '#f4c542' : sepMode === 1 ? '#cf8b36' : '#7c8a96';
-      const oreB = sepMode === 2 ? '#ffdf85' : sepMode === 1 ? '#70879c' : '#58636d';
+      const rings = [
+        { r: 354, base: 'rgba(137, 178, 184, 0.34)', active: 'rgba(154, 212, 218, 0.72)', paddle: '#7ca4ab', label: 'Fe/Qz' },
+        { r: 366, base: 'rgba(212, 110, 56, 0.32)', active: 'rgba(244, 152, 88, 0.74)', paddle: '#d46e38', label: 'Cu/Co' },
+        { r: 378, base: 'rgba(230, 180, 46, 0.34)', active: 'rgba(255, 224, 102, 0.85)', paddle: '#f2c45a', label: 'Au' }
+      ];
+      const spinForce = state.spinForce ?? 0.55;
+      const energizedRing = spinForce < 0.42 ? 0 : spinForce < 0.92 ? 1 : 2;
+      const scoopAngle = t * (state.centrifugeActive === false ? 0.08 : 0.25 + Math.abs(state.omega) * 0.09);
 
       ctx.save();
-      // Subtle recessed collector channel band around rim
+      // Subtle dark recessed steel bed holding all 3 concentric collector channels
       ctx.beginPath();
-      ctx.arc(0, 0, rMid, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(26, 33, 40, 0.34)';
-      ctx.lineWidth = 11;
+      ctx.arc(0, 0, 366, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(22, 29, 36, 0.48)';
+      ctx.lineWidth = 34;
       ctx.stroke();
 
-      // Orbiting ore pellets & brass scraper paddles inside the outer collector ring
-      const slots = 24;
-      for (let i = 0; i < slots; i++) {
-        const a = scoopAngle + (i / slots) * Math.PI * 2;
-        const px = Math.cos(a) * rMid;
-        const py = Math.sin(a) * rMid;
+      // Render all 3 designated outer collector rings
+      rings.forEach((rg, idx) => {
+        const hot = idx === energizedRing && state.centrifugeActive !== false;
+        ctx.beginPath();
+        ctx.arc(0, 0, rg.r, 0, Math.PI * 2);
+        ctx.strokeStyle = hot ? rg.active : rg.base;
+        ctx.lineWidth = hot ? 9.5 : 8;
+        ctx.stroke();
 
-        // Scraper paddle every 3rd slot
-        if (i % 3 === 0) {
+        // Divider rail lip between rings
+        ctx.beginPath();
+        ctx.arc(0, 0, rg.r - 5.5, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(20, 26, 32, 0.6)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Sweeping brass/colored scraper paddles on each ring
+        const paddleCount = idx === 2 ? 10 : idx === 1 ? 8 : 6;
+        const dir = idx % 2 === 1 ? -0.75 : 1.0;
+        for (let i = 0; i < paddleCount; i++) {
+          const a = scoopAngle * dir + (i / paddleCount) * Math.PI * 2;
           ctx.save();
-          ctx.translate(px, py);
+          ctx.translate(Math.cos(a) * rg.r, Math.sin(a) * rg.r);
           ctx.rotate(a);
-          ctx.fillStyle = '#d4a23c';
+          ctx.fillStyle = rg.paddle;
           ctx.strokeStyle = '#181e24';
-          ctx.lineWidth = 1;
-          ctx.fillRect(-5, -2.2, 10, 4.4);
-          ctx.strokeRect(-5, -2.2, 10, 4.4);
+          ctx.lineWidth = 0.9;
+          ctx.fillRect(-3.8, -1.8, 7.6, 3.6);
+          ctx.strokeRect(-3.8, -1.8, 7.6, 3.6);
           ctx.restore();
-        } else {
-          // Sorted ore granule riding inside the collector trough
-          ctx.fillStyle = i % 2 === 0 ? oreA : oreB;
-          ctx.beginPath();
-          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
-          ctx.fill();
         }
-      }
+      });
 
-      // Live entity-based mixed ores swirling inside the outer collector trough!
+      // Live entity-based mixed ores swirling & migrating radially into their designated ring!
       const ores = state.ores;
       if (ores && ores.length) {
         for (let i = 0; i < ores.length; i++) {
           const o = ores[i];
           if (o.stage !== 'ring') continue;
           const p = this.getOreWorldPos(o);
-          const glint = state.sepMode === 2 && (o.type === 'gold' || o.type === 'cobalt');
-          this.drawOreCrystal(ctx, p.x, p.y, o.size * 0.9, o.rot, o.color, o.hi, glint);
+          const matched = o.currentRing === o.targetRing;
+
+          // Subtle radial drift streak when actively separating between rings
+          if (Math.abs((o.ringRadius ?? 354) - (o.destRadius ?? 354)) > 1.2) {
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(
+              Math.cos(o.ringAngle - 0.04) * (o.ringRadius - Math.sign(o.destRadius - o.ringRadius) * 6),
+              Math.sin(o.ringAngle - 0.04) * (o.ringRadius - Math.sign(o.destRadius - o.ringRadius) * 6)
+            );
+            ctx.strokeStyle = o.hi;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          this.drawOreCrystal(ctx, p.x, p.y, o.size * 0.88, o.rot, o.color, o.hi, matched && o.u > 0.35);
         }
       }
 
-      // 4 Fixed cardinal discharge vacuum/chute nozzles mounted on outer deck collar
+      // 4 Fixed cardinal discharge nozzles + East 3-lamp ring-match indicator
       [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((na, idx) => {
         const nx = Math.cos(na) * (WORLD_RADIUS + 8);
         const ny = Math.sin(na) * (WORLD_RADIUS + 8);
@@ -1612,12 +1635,29 @@
         ctx.lineWidth = 2;
         ctx.fillRect(-10, -10, 22, 20);
         ctx.strokeRect(-10, -10, 22, 20);
-        // Active status strip
         const active = Math.sin(t * 4 + idx * 1.5) > -0.1 && state.centrifugeActive !== false;
         ctx.fillStyle = active ? '#6cf0bf' : '#d97714';
         ctx.fillRect(4, -5, 5, 10);
         ctx.restore();
       });
+
+      // Tiny painted ring labels tucked cleanly along the upper edge of the collector deck
+      ctx.font = '700 8.5px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      [
+        { r: 354, text: 'Fe/Qz', col: '#d8f0f2', ang: Math.PI * 0.5 },
+        { r: 366, text: 'Cu/Co', col: '#ffd2b0', ang: Math.PI * 0.5 + 0.14 },
+        { r: 378, text: 'Au', col: '#ffe885', ang: Math.PI * 0.5 - 0.12 }
+      ].forEach((lbl) => {
+        const lx = Math.cos(lbl.ang) * lbl.r;
+        const ly = Math.sin(lbl.ang) * lbl.r;
+        ctx.fillStyle = 'rgba(18, 24, 30, 0.78)';
+        ctx.fillRect(lx - 15, ly - 5, 30, 10);
+        ctx.fillStyle = lbl.col;
+        ctx.fillText(lbl.text, lx, ly + 0.5);
+      });
+
       ctx.restore();
     }
 

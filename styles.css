@@ -1443,12 +1443,44 @@ body {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  padding-left: 6px;
+  gap: 2px;
+  padding-left: 7px;
   border-left: 1px solid rgba(255, 255, 255, 0.14);
   font-family: var(--font-mono);
-  line-height: 1.1;
+  line-height: 1.05;
   white-space: nowrap;
 }
+
+.mach-tel-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ring-tally-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  color: #cbd4de;
+}
+
+.r-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+}
+
+.r-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.r-inner .r-dot { background: #89b2b8; }
+.r-mid .r-dot { background: #d46e38; box-shadow: 0 0 0 1px #2d7cd6; }
+.r-outer .r-dot { background: #f2c45a; }
 
 .ore-tons {
   font-size: 11px;
