@@ -1270,6 +1270,198 @@ body {
 .live-banner.danger { color: #ff9c8f; border-color: var(--danger); }
 .live-banner.ok { color: #7df0c7; border-color: var(--ok); }
 
+/* ======================== MACHINERY CONTROL STRIP ======================== */
+.machinery-bar {
+  position: absolute;
+  left: 50%;
+  top: max(12px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  background: rgba(24, 30, 36, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(10, 16, 22, 0.34);
+  backdrop-filter: blur(6px);
+  z-index: 11;
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
+}
+
+.mach-chip {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: #2b343e;
+  color: #e9edf1;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+  white-space: nowrap;
+}
+
+.mach-chip:hover {
+  background: #36424f;
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.mach-chip.selected {
+  background: #37414b;
+  border-color: var(--brass-bright);
+  box-shadow: 0 0 0 1px rgba(242, 196, 90, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.mach-chip:active {
+  transform: scale(0.97);
+}
+
+.mach-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: #171d23;
+  color: var(--brass-bright);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.mach-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.05;
+}
+
+.mach-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #f3efe6;
+}
+
+.mach-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #a9b4c0;
+}
+
+.mach-sub.state-on {
+  color: #6cf0bf;
+}
+
+.mach-sub.state-off {
+  color: #ff9c59;
+}
+
+.mach-mini-bar {
+  width: 30px;
+  height: 6px;
+  border-radius: 4px;
+  background: #12171c;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mach-mini-bar i {
+  display: block;
+  height: 100%;
+  width: 55%;
+  background: linear-gradient(90deg, #6cf0bf, #f2c45a);
+}
+
+.mach-mini-bar.sep-bar i {
+  background: linear-gradient(90deg, #7da1bd, #e3a634);
+}
+
+.mach-led {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d97714;
+  box-shadow: 0 0 6px rgba(217, 119, 20, 0.65);
+}
+
+.mach-led.on {
+  background: #2dd496;
+  box-shadow: 0 0 7px rgba(45, 212, 150, 0.8);
+}
+
+.mach-action-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: #1e6e54;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mach-action-btn.off {
+  background: #8f3a1d;
+}
+
+.mach-sep-btn {
+  background: #9f6f18;
+  color: #161b20;
+  border-color: rgba(0, 0, 0, 0.25);
+}
+
+.mach-action-btn:active {
+  transform: translateY(1px);
+}
+
+.keycap-tiny {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.26);
+  color: inherit;
+}
+
+.mach-telemetry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--font-mono);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.ore-tons {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f2c45a;
+}
+
+.ore-purity {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #6cf0bf;
+}
+
 /* ======================== BOTTOM CONTROL DECK ======================== */
 .control-deck {
   position: absolute;
@@ -1404,7 +1596,33 @@ body {
 }
 
 /* ======================== RESPONSIVE ======================== */
+@media (max-width: 1360px) {
+  .machinery-bar {
+    top: 66px;
+  }
+
+  .live-banner {
+    top: 118px;
+  }
+}
+
 @media (max-width: 760px) {
+  .machinery-bar {
+    top: 106px;
+    gap: 4px;
+    padding: 4px 6px;
+  }
+
+  .mach-mini-bar,
+  .keycap-tiny {
+    display: none;
+  }
+
+  .mach-chip {
+    padding: 4px 6px;
+    gap: 5px;
+  }
+
   .main-menu-panel {
     padding: 18px 16px 14px;
   }

@@ -132,6 +132,16 @@
       this.centerY = topPad + availH * 0.5;
     }
 
+    screenToWorld(clientX, clientY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      return {
+        x: (sx - this.centerX) / this.scale,
+        y: (sy - this.centerY) / this.scale
+      };
+    }
+
     ensureBackdropCache() {
       const w = Math.round(this.width);
       const h = Math.round(this.height);
@@ -997,14 +1007,21 @@
       };
 
       // ---- 1) INFEED CONVEYOR (West Crusher Station -> Rotary Deck) ----
-      drawConveyor(-555, 68, -386, 12, '#69747e', '#b56c3a', 1);
+      const inSpeed = 0.4 + (state.drumDensity ?? 0.55) * 1.4;
+      const inColorA = state.drumDensity > 0.72 ? '#8f7254' : '#69747e';
+      const inColorB = state.drumDensity > 0.45 ? '#c77a38' : '#7b8792';
+      drawConveyor(-555, 68, -386, 12, inColorA, inColorB, 1 * inSpeed);
       // Lower secondary feeder belt
-      drawConveyor(-690, 152, -525, 118, '#5f6973', '#8c5634', 1);
+      drawConveyor(-690, 152, -525, 118, '#5f6973', '#8c5634', 0.85 * inSpeed);
 
       // ---- 2) OUTFEED CONVEYOR (Rotary Deck -> East Separator Tower) ----
-      drawConveyor(386, -12, 558, 56, '#d9982e', '#6f8599', 1);
+      const sepMode = state.sepMode ?? 1; // 0: RAW, 1: AUTO, 2: PURE
+      const outColorA = sepMode === 2 ? '#f4c542' : sepMode === 1 ? '#d9982e' : '#73808c';
+      const outColorB = sepMode === 2 ? '#ffdf78' : sepMode === 1 ? '#6f8599' : '#58626b';
+      const outSpeed = (state.centrifugeActive === false ? 0.32 : 1.0) * (0.65 + (state.sepTrim ?? 0.65) * 0.8);
+      drawConveyor(386, -12, 558, 56, outColorA, outColorB, outSpeed);
       // Lower tramway loading belt
-      drawConveyor(525, 118, 695, 165, '#d9a43c', '#8ea6ba', 1);
+      drawConveyor(525, 118, 695, 165, outColorA, outColorB, outSpeed * 0.9);
 
       // ---- 3) WEST ORE PROCESSING STATION (Primary Crusher & Hopper Silo) ----
       ctx.save();
@@ -1131,9 +1148,48 @@
       ctx.textBaseline = 'middle';
       ctx.fillText('CRUSHER 01', 27, 56);
 
-      // Large animated rotating jaw-crusher flywheel gears on side wall
-      drawGear(ctx, -18, 66, 30, 12, 6, t * 1.15, '#c99330', '#181d22', 5);
-      drawGear(ctx, 22, 92, 19, 9, 4.5, -t * 1.54 + 0.3, '#8898a8', '#181d22', 4);
+      // Large animated rotating Density Drum cutaway & flywheel gears
+      const drumAngle = state.drumAngle ?? t * 1.15;
+      const drumSel = state.selectedMachine === 'drum';
+      const drumHover = state.hoverMachine === 'drum';
+      drawGear(ctx, -18, 66, 36, 12, 6.5, drumAngle, drumSel ? '#f2c45a' : '#c99330', '#181d22', 5);
+      // Cutaway rotating density drum cavity with tumbling ore chunks
+      ctx.save();
+      ctx.translate(-18, 66);
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fillStyle = '#182128';
+      ctx.fill();
+      ctx.rotate(drumAngle);
+      for (let i = 0; i < 4; i++) {
+        const aa = (i / 4) * Math.PI * 2;
+        ctx.fillStyle = i % 2 === 0 ? '#d98f3a' : '#7b8b9c';
+        ctx.fillRect(Math.cos(aa) * 8 - 3.5, Math.sin(aa) * 8 - 3.5, 7, 7);
+      }
+      ctx.restore();
+      drawGear(ctx, 26, 92, 19, 9, 4.5, -drumAngle * 1.35 + 0.3, '#8898a8', '#181d22', 4);
+
+      // Selection / hover reticle for Density Drum
+      if (drumSel || drumHover) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(-18, 66, 46 + (drumSel ? Math.sin(t * 5) * 2.5 : 0), 0, Math.PI * 2);
+        ctx.strokeStyle = drumSel ? '#f2c45a' : 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = drumSel ? 3 : 2;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(22, 28, 34, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(-62, 114, 88, 22, 6);
+        ctx.fill();
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#f2c45a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`DRUM ${Math.round((state.drumDensity ?? 0.55) * 100)}%`, -18, 125);
+        ctx.restore();
+      }
 
       ctx.restore();
 
@@ -1243,8 +1299,51 @@
       ctx.fillText('ORE MILL 02', -17, 2);
 
       // Pair of giant interlocking counter-rotating machinery gears
-      drawGear(ctx, -38, 68, 31, 13, 6, t * 0.95, '#d4a23c', '#181d22', 6);
-      drawGear(ctx, 12, 56, 22, 9, 5, -t * 1.37 + 0.25, '#8fa2b2', '#181d22', 5);
+      const sepSpeed = 0.7 + (state.sepTrim ?? 0.65) * 1.3;
+      const sepSel = state.selectedMachine === 'separator';
+      const sepHover = state.hoverMachine === 'separator';
+      drawGear(ctx, -38, 68, 31, 13, 6, t * sepSpeed, sepSel ? '#f2c45a' : '#d4a23c', '#181d22', 6);
+      drawGear(ctx, 12, 56, 22, 9, 5, -t * sepSpeed * 1.44 + 0.25, '#8fa2b2', '#181d22', 5);
+
+      // Pivoting Magnetic Ore Diverter Gate / Chute Vane
+      const vaneAngle = sepMode === 0 ? -0.45 : sepMode === 1 ? 0 : 0.45;
+      ctx.save();
+      ctx.translate(22, 98);
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fillStyle = '#252e38';
+      ctx.fill();
+      ctx.strokeStyle = '#14191e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.rotate(vaneAngle);
+      ctx.fillStyle = sepMode === 2 ? '#f4c542' : sepMode === 1 ? '#6cf0bf' : '#b8c4cf';
+      ctx.fillRect(0, -4, 30, 8);
+      ctx.strokeRect(0, -4, 30, 8);
+      ctx.restore();
+
+      // Selection / hover reticle for Ore Separator
+      if (sepSel || sepHover) {
+        const modeNames = ['RAW SLAG', 'AUTO MAG', 'PURE ORE'];
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(-14, 62, 56 + (sepSel ? Math.sin(t * 5) * 2.5 : 0), 0, Math.PI * 2);
+        ctx.strokeStyle = sepSel ? '#6cf0bf' : 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = sepSel ? 3 : 2;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(22, 28, 34, 0.9)';
+        ctx.beginPath();
+        ctx.roundRect(-62, 118, 98, 22, 6);
+        ctx.fill();
+        ctx.font = '700 10px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#6cf0bf';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(modeNames[sepMode] || 'AUTO MAG', -13, 129);
+        ctx.restore();
+      }
 
       ctx.restore();
     }
@@ -1914,7 +2013,7 @@
       ctx.closePath();
       ctx.fill();
 
-      const lampColor = isCrit ? '#ff3324' : state.braking ? '#f2c45a' : isHot ? '#f4861e' : '#2dd496';
+      const lampColor = isCrit ? '#ff3324' : state.centrifugeActive === false ? '#e99a1c' : state.braking ? '#f2c45a' : isHot ? '#f4861e' : '#2dd496';
       ctx.beginPath();
       ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
       ctx.fillStyle = lampColor;
@@ -1924,6 +2023,19 @@
       ctx.stroke();
 
       ctx.restore();
+
+      // Subtle selection / hover reticle around central Centrifuge Hub
+      if (state.selectedMachine === 'centrifuge' || state.hoverMachine === 'centrifuge') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, 68, 0, Math.PI * 2);
+        ctx.strokeStyle = state.centrifugeActive === false ? 'rgba(233, 154, 28, 0.8)' : 'rgba(242, 196, 90, 0.72)';
+        ctx.lineWidth = state.hoverMachine === 'centrifuge' ? 2.6 : 1.8;
+        ctx.setLineDash([10, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     drawGondola(ctx, state) {

@@ -52,9 +52,16 @@
       this.accumulator = 0;
 
       // Active input flags
-      this.keys = { cw: false, ccw: false, reelIn: false, reelOut: false, brake: false };
+      this.keys = {
+        cw: false, ccw: false, reelIn: false, reelOut: false, brake: false,
+        drumDec: false, drumInc: false, trimDec: false, trimInc: false
+      };
       this.touchControls = { cw: false, ccw: false, reelIn: false, reelOut: false, brake: false };
       this.wheelWinchImpulse = 0;
+
+      // Mouse interaction state for direct canvas machinery control
+      this.pointerDrag = null;
+      this.hoverMachine = null;
 
       this.state = null;
       this.bannerTimer = 0;
@@ -74,6 +81,23 @@
       this.elDeck = document.getElementById('controlDeck');
       this.elBanner = document.getElementById('liveBanner');
       this.elAtmosphere = document.getElementById('menuAtmosphere');
+
+      // Machinery Control Bar
+      this.elMachBar = document.getElementById('machineryBar');
+      this.elMachSelectDrum = document.getElementById('machSelectDrum');
+      this.elMachDrumVal = document.getElementById('machDrumVal');
+      this.elMachDrumBar = document.getElementById('machDrumBar');
+      this.elMachSelectCent = document.getElementById('machSelectCentrifuge');
+      this.elMachCentState = document.getElementById('machCentState');
+      this.elMachCentLed = document.getElementById('machCentLed');
+      this.elMachTogglePower = document.getElementById('machTogglePower');
+      this.elMachPowerLabel = document.getElementById('machPowerLabel');
+      this.elMachSelectSep = document.getElementById('machSelectSeparator');
+      this.elMachSepMode = document.getElementById('machSepMode');
+      this.elMachSepBar = document.getElementById('machSepBar');
+      this.elMachCycleSep = document.getElementById('machCycleSep');
+      this.elMachOreTons = document.getElementById('machOreTons');
+      this.elMachPurity = document.getElementById('machPurity');
 
       this.elLevelBadge = document.getElementById('hudLevelBadge');
       this.elLevelName = document.getElementById('hudLevelName');
@@ -177,8 +201,21 @@
         if (k === 'KeyW' || k === 'ArrowUp') this.keys.reelIn = true;
         if (k === 'KeyS' || k === 'ArrowDown') this.keys.reelOut = true;
         if (k === 'Space') this.keys.brake = true;
+        if (k === 'KeyQ' || k === 'BracketLeft') this.keys.drumDec = true;
+        if (k === 'KeyE' || k === 'BracketRight') this.keys.drumInc = true;
+        if (k === 'KeyZ') this.keys.trimDec = true;
+        if (k === 'KeyX') this.keys.trimInc = true;
 
         if (!e.repeat) {
+          if (k === 'Tab' && this.mode === 'playing') {
+            e.preventDefault();
+            this.cycleSelectedMachine();
+          }
+          if (k === 'Digit1' && this.mode === 'playing') this.selectMachine('drum');
+          if (k === 'Digit2' && this.mode === 'playing') this.selectMachine('centrifuge');
+          if (k === 'Digit3' && this.mode === 'playing') this.selectMachine('separator');
+          if (k === 'KeyC' && this.mode === 'playing') this.toggleCentrifugePower();
+          if (k === 'KeyF' && this.mode === 'playing') this.cycleSeparationMode();
           if (k === 'KeyM') this.toggleSound();
           if (k === 'KeyN') this.toggleMusic();
           if (k === 'KeyP' && (this.mode === 'playing' || this.mode === 'paused') && !this.activeSubModal) {
@@ -212,6 +249,10 @@
         if (k === 'KeyW' || k === 'ArrowUp') this.keys.reelIn = false;
         if (k === 'KeyS' || k === 'ArrowDown') this.keys.reelOut = false;
         if (k === 'Space') this.keys.brake = false;
+        if (k === 'KeyQ' || k === 'BracketLeft') this.keys.drumDec = false;
+        if (k === 'KeyE' || k === 'BracketRight') this.keys.drumInc = false;
+        if (k === 'KeyZ') this.keys.trimDec = false;
+        if (k === 'KeyX') this.keys.trimInc = false;
         this.syncControlButtonVisuals();
       });
 
@@ -221,13 +262,113 @@
         this.syncControlButtonVisuals();
       });
 
-      // Mouse wheel smoothly reels cable in/out
+      // Mouse wheel: rotates hovered/selected flank machine OR winches cable on main rig
       this.canvas.addEventListener('wheel', (e) => {
         if (this.mode !== 'playing') return;
         e.preventDefault();
         this.sound.unlock();
-        this.wheelWinchImpulse = clamp(this.wheelWinchImpulse + e.deltaY * 0.55, -210, 210);
+        const st = this.state;
+        const target = this.hoverMachine || st.selectedMachine;
+        const delta = Math.sign(e.deltaY);
+        if (target === 'drum') {
+          st.drumDensity = clamp(st.drumDensity - delta * 0.05, 0.1, 1.0);
+          st.drumAngle -= delta * 0.35;
+          this.syncMachineryUI();
+        } else if (target === 'separator') {
+          st.sepTrim = clamp(st.sepTrim - delta * 0.05, 0.1, 1.0);
+          this.syncMachineryUI();
+        } else {
+          this.wheelWinchImpulse = clamp(this.wheelWinchImpulse + e.deltaY * 0.55, -210, 210);
+        }
       }, { passive: false });
+
+      // Direct mouse hover, click, drag & double-click controls on canvas machinery
+      this.canvas.addEventListener('pointermove', (e) => {
+        if (this.mode !== 'playing' || !this.state) return;
+        const w = this.renderer.screenToWorld(e.clientX, e.clientY);
+
+        if (this.pointerDrag) {
+          const dx = e.clientX - this.pointerDrag.lastX;
+          const dy = e.clientY - this.pointerDrag.lastY;
+          this.pointerDrag.lastX = e.clientX;
+          this.pointerDrag.lastY = e.clientY;
+          this.pointerDrag.moved = true;
+
+          if (this.pointerDrag.kind === 'drum') {
+            this.state.drumAngle += (dx - dy) * 0.025;
+            this.state.drumDensity = clamp(this.state.drumDensity + (dx - dy) * 0.004, 0.1, 1.0);
+            this.syncMachineryUI();
+          } else if (this.pointerDrag.kind === 'separator') {
+            this.state.sepTrim = clamp(this.state.sepTrim + (dx - dy) * 0.004, 0.1, 1.0);
+            this.syncMachineryUI();
+          }
+          return;
+        }
+
+        const hit = this.hitTestMachine(w.x, w.y);
+        this.hoverMachine = hit;
+        this.state.hoverMachine = hit;
+        this.canvas.style.cursor = hit === 'drum' || hit === 'separator' ? 'grab' : hit === 'centrifuge' ? 'pointer' : 'crosshair';
+      });
+
+      this.canvas.addEventListener('pointerdown', (e) => {
+        if (this.mode !== 'playing' || !this.state || e.button !== 0) return;
+        const w = this.renderer.screenToWorld(e.clientX, e.clientY);
+        const hit = this.hitTestMachine(w.x, w.y);
+        if (!hit) return;
+
+        this.sound.unlock();
+        if (hit === 'drum') {
+          this.selectMachine('drum');
+          this.pointerDrag = { kind: 'drum', lastX: e.clientX, lastY: e.clientY, moved: false };
+          this.canvas.style.cursor = 'grabbing';
+        } else if (hit === 'separator') {
+          const already = this.state.selectedMachine === 'separator';
+          this.selectMachine('separator');
+          if (already) this.cycleSeparationMode();
+          this.pointerDrag = { kind: 'separator', lastX: e.clientX, lastY: e.clientY, moved: false };
+          this.canvas.style.cursor = 'grabbing';
+        } else if (hit === 'centrifuge') {
+          this.selectMachine('centrifuge');
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (this.pointerDrag) {
+          this.pointerDrag = null;
+          this.canvas.style.cursor = this.hoverMachine ? 'grab' : 'crosshair';
+        }
+      });
+
+      this.canvas.addEventListener('dblclick', (e) => {
+        if (this.mode !== 'playing' || !this.state) return;
+        const w = this.renderer.screenToWorld(e.clientX, e.clientY);
+        if (this.hitTestMachine(w.x, w.y) === 'centrifuge') {
+          this.toggleCentrifugePower();
+        }
+      });
+
+      // Machinery control strip button wiring
+      this.elMachSelectDrum.addEventListener('click', () => {
+        this.sound.unlock();
+        this.selectMachine('drum');
+      });
+      this.elMachSelectCent.addEventListener('click', () => {
+        this.sound.unlock();
+        this.selectMachine('centrifuge');
+      });
+      this.elMachTogglePower.addEventListener('click', () => {
+        this.sound.unlock();
+        this.toggleCentrifugePower();
+      });
+      this.elMachSelectSep.addEventListener('click', () => {
+        this.sound.unlock();
+        this.selectMachine('separator');
+      });
+      this.elMachCycleSep.addEventListener('click', () => {
+        this.sound.unlock();
+        this.cycleSeparationMode();
+      });
 
       // Tactile bottom button bindings (multi-touch ready)
       document.querySelectorAll('[data-control]').forEach((btn) => {
@@ -481,6 +622,7 @@
       this.activeSubModal = null;
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
+      this.elMachBar.classList.add('hidden');
       this.elDeck.classList.add('hidden');
       this.elAtmosphere.classList.add('hidden');
       this.elExitOverlay.classList.remove('hidden');
@@ -732,11 +874,107 @@
         trail: [],
         particles: [],
         callouts: [],
-        hadHit: false
+        hadHit: false,
+        // Interactive machinery state
+        selectedMachine: 'centrifuge',
+        hoverMachine: null,
+        drumAngle: 0,
+        drumDensity: 0.58,
+        centrifugeActive: true,
+        sepMode: 1,
+        sepTrim: 0.68,
+        oreTons: 0,
+        purity: 84
       };
 
       this.renderIntegrityPips();
+      this.syncMachineryUI();
       this.updateHUD(0);
+    }
+
+    hitTestMachine(wx, wy) {
+      if (Math.hypot(wx + 573, wy - 74) < 62 || (wx >= -650 && wx <= -475 && wy >= -70 && wy <= 132)) {
+        return 'drum';
+      }
+      if (Math.hypot(wx - 544, wy - 68) < 70 || (wx >= 475 && wx <= 650 && wy >= -80 && wy <= 138)) {
+        return 'separator';
+      }
+      if (Math.hypot(wx, wy) < 74) {
+        return 'centrifuge';
+      }
+      return null;
+    }
+
+    selectMachine(name) {
+      if (!this.state) return;
+      this.state.selectedMachine = name;
+      this.sound.playClick();
+      const labels = {
+        drum: 'DENSITY DRUM SELECTED · Q/E or Drag/Wheel',
+        centrifuge: 'CENTRIFUGE SELECTED · C or Dbl-Click Hub',
+        separator: 'ORE SEPARATOR SELECTED · F Mode · Q/E Trim'
+      };
+      this.showBanner(labels[name], '', 1.8);
+      this.syncMachineryUI();
+    }
+
+    cycleSelectedMachine() {
+      const order = ['drum', 'centrifuge', 'separator'];
+      const cur = order.indexOf(this.state?.selectedMachine || 'centrifuge');
+      this.selectMachine(order[(cur + 1) % order.length]);
+    }
+
+    toggleCentrifugePower() {
+      if (!this.state) return;
+      this.state.centrifugeActive = !this.state.centrifugeActive;
+      this.sound.playClick();
+      if (this.state.centrifugeActive) {
+        this.addCallout(0, -48, 'RIG ACTIVE', '#6cf0bf');
+        this.showBanner('CENTRIFUGE ACTIVATED', 'ok', 1.6);
+      } else {
+        this.addCallout(0, -48, 'RIG STANDBY', '#f2c45a');
+        this.showBanner('CENTRIFUGE IDLE · FAST COOLING', '', 1.8);
+      }
+      this.syncMachineryUI();
+    }
+
+    cycleSeparationMode() {
+      if (!this.state) return;
+      this.state.sepMode = (this.state.sepMode + 1) % 3;
+      const names = ['RAW SLAG', 'AUTO MAG', 'PURE ORE'];
+      const colors = ['#b8c4cf', '#6cf0bf', '#ffdf78'];
+      this.sound.playLockTick(this.state.sepMode * 0.45);
+      this.addCallout(544, -22, names[this.state.sepMode], colors[this.state.sepMode]);
+      this.showBanner(`SEPARATOR MODE: ${names[this.state.sepMode]}`, this.state.sepMode === 2 ? 'ok' : '', 1.6);
+      this.syncMachineryUI();
+    }
+
+    syncMachineryUI() {
+      const st = this.state;
+      if (!st || !this.elMachBar) return;
+
+      const sel = st.selectedMachine;
+      this.elMachSelectDrum.classList.toggle('selected', sel === 'drum');
+      this.elMachSelectCent.classList.toggle('selected', sel === 'centrifuge');
+      this.elMachSelectSep.classList.toggle('selected', sel === 'separator');
+
+      const dPct = Math.round(st.drumDensity * 100);
+      this.elMachDrumVal.textContent = `${dPct}%`;
+      this.elMachDrumBar.style.width = `${dPct}%`;
+
+      const on = st.centrifugeActive;
+      this.elMachCentState.textContent = on ? 'ACTIVE' : 'IDLE';
+      this.elMachCentState.className = 'mach-sub ' + (on ? 'state-on' : 'state-off');
+      this.elMachCentLed.classList.toggle('on', on);
+      this.elMachTogglePower.classList.toggle('off', !on);
+      this.elMachPowerLabel.textContent = on ? 'ON' : 'OFF';
+
+      const modes = ['RAW', 'AUTO', 'PURE'];
+      this.elMachSepMode.textContent = modes[st.sepMode];
+      this.elMachSepBar.style.width = `${Math.round(st.sepTrim * 100)}%`;
+
+      this.elMachOreTons.textContent = `${st.oreTons.toFixed(1)}t`;
+      this.elMachPurity.textContent = `${Math.round(st.purity)}%`;
     }
 
     renderIntegrityPips() {
@@ -774,6 +1012,7 @@
       this.hideAllOverlays();
       this.elAtmosphere.classList.add('hidden');
       this.elHud.classList.remove('hidden');
+      this.elMachBar.classList.remove('hidden');
       this.wheelWinchImpulse = 0;
       this.initStateForLevel(idx, false);
       this.mode = 'playing';
@@ -788,6 +1027,7 @@
       this.settingsReturnTo = 'title';
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
+      this.elMachBar.classList.add('hidden');
       this.elDeck.classList.add('hidden');
       this.elBanner.classList.add('hidden');
       this.elAtmosphere.classList.remove('hidden');
@@ -941,6 +1181,7 @@
       // Animated attract-mode rig behind Main Menu / sub-modals
       if (this.mode === 'title') {
         st.time += dt;
+        st.drumAngle += dt * (0.8 + st.drumDensity * 1.1);
         st.omega = 0.95;
         st.theta = normAngle(st.theta + st.omega * dt);
         st.r = lv.startRadius + Math.sin(st.time * 0.78) * 62;
@@ -992,7 +1233,26 @@
       const braking = this.keys.brake || this.touchControls.brake;
       st.braking = braking;
 
-      const spinDir = inpCW - inpCCW;
+      // Keyboard rotation for Density Drum (Q/E) & Ore Separator Trim (Z/X or Q/E when selected)
+      const qVal = (this.keys.drumInc ? 1 : 0) - (this.keys.drumDec ? 1 : 0);
+      const zVal = (this.keys.trimInc ? 1 : 0) - (this.keys.trimDec ? 1 : 0);
+      if (st.selectedMachine === 'separator') {
+        st.sepTrim = clamp(st.sepTrim + (qVal + zVal) * 0.42 * dt, 0.1, 1.0);
+      } else {
+        st.drumDensity = clamp(st.drumDensity + qVal * 0.42 * dt, 0.1, 1.0);
+        st.sepTrim = clamp(st.sepTrim + zVal * 0.42 * dt, 0.1, 1.0);
+      }
+      st.drumAngle += dt * (0.6 + st.drumDensity * 2.1 + qVal * 1.4);
+
+      // Live Ore Separation throughput & purity calculation
+      const densitySweet = 1 - Math.min(1, Math.abs(st.drumDensity - 0.62) / 0.55);
+      const modeMult = st.sepMode === 2 ? 1.0 : st.sepMode === 1 ? 0.85 : 0.48;
+      const rigFactor = st.centrifugeActive ? (0.45 + Math.min(0.65, Math.abs(st.omega) / 3.4)) : 0.12;
+      const targetPurity = clamp(32 + densitySweet * 34 + modeMult * 22 + st.sepTrim * 11, 22, 99);
+      st.purity += (targetPurity - st.purity) * Math.min(1, dt * 3.5);
+      st.oreTons += (st.drumDensity * rigFactor * (0.65 + st.sepTrim * 0.6)) * dt * 0.72;
+
+      const spinDir = st.centrifugeActive ? (inpCW - inpCCW) : 0;
       let winchDir = inpOut - inpIn;
 
       if (Math.abs(this.wheelWinchImpulse) > 1) {
@@ -1082,7 +1342,8 @@
           this.spawnParticles(Math.cos(st.theta) * 42, Math.sin(st.theta) * 42, 1, '#ff7340', 130, 2.5, 0.22);
         }
       } else {
-        st.heat = Math.max(0, st.heat - lv.coolRate * dt);
+        const coolBonus = (st.centrifugeActive ? 1.0 : 1.95) * (0.9 + (st.purity / 100) * 0.25);
+        st.heat = Math.max(0, st.heat - lv.coolRate * coolBonus * dt);
       }
 
       st.tensionRatio = Math.max(instantTension * 0.85, st.heat);
@@ -1304,6 +1565,7 @@
 
       this.elCable.innerHTML = `${(st.r / 11).toFixed(1)}<small>m</small>`;
       this.elStressBar.style.width = `${clamp(st.tensionRatio * 100, 0, 100).toFixed(1)}%`;
+      this.syncMachineryUI();
 
       if (this.bannerTimer > 0) {
         this.bannerTimer -= dt;
