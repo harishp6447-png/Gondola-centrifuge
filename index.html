@@ -94,6 +94,39 @@
       </div>
     </header>
 
+    <!-- Professional Live Telemetry Strip -->
+    <div id="proTelemetryStrip" class="pro-telemetry hidden" aria-label="Live Industrial Telemetry">
+      <div class="pt-cell">
+        <span class="pt-label">SCORE</span>
+        <span id="hudScore" class="pt-val">0</span>
+      </div>
+      <div class="pt-sep"></div>
+      <div class="pt-cell">
+        <span class="pt-label">ORE</span>
+        <span id="hudOreCount" class="pt-val">0</span>
+      </div>
+      <div class="pt-sep"></div>
+      <div class="pt-cell">
+        <span class="pt-label">ROTS</span>
+        <span id="hudRotations" class="pt-val">0.0</span>
+      </div>
+      <div class="pt-sep"></div>
+      <div class="pt-cell">
+        <span class="pt-label">ACTS</span>
+        <span id="hudActivators" class="pt-val">0</span>
+      </div>
+      <div class="pt-sep"></div>
+      <div class="pt-cell">
+        <span class="pt-label">BELT</span>
+        <span id="hudBeltDir" class="pt-val pt-accent">FWD ▸</span>
+      </div>
+      <div class="pt-sep"></div>
+      <div class="pt-cell pt-wide">
+        <span class="pt-label">SEP <b id="hudSepPct">0%</b></span>
+        <div class="pt-bar"><div id="hudSepBar" class="pt-bar-fill"></div></div>
+      </div>
+    </div>
+
     <!-- Live Status Banner -->
     <div id="liveBanner" class="live-banner hidden" aria-live="polite"></div>
 

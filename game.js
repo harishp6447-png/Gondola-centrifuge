@@ -663,6 +663,8 @@
       this.activeSubModal = null;
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
+      const ptHide = document.getElementById('proTelemetryStrip');
+      if (ptHide) ptHide.classList.add('hidden');
       this.elMachBar.classList.add('hidden');
       if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
       this.elDeck.classList.add('hidden');
@@ -1760,6 +1762,8 @@
       this.hideAllOverlays();
       this.elAtmosphere.classList.add('hidden');
       this.elHud.classList.remove('hidden');
+      const pt = document.getElementById('proTelemetryStrip');
+      if (pt) pt.classList.remove('hidden');
       this.elMachBar.classList.remove('hidden');
       this.guideDismissed = false;
       this.wheelWinchImpulse = 0;
@@ -1792,6 +1796,8 @@
       this.settingsReturnTo = 'title';
       this.hideAllOverlays();
       this.elHud.classList.add('hidden');
+      const ptHide = document.getElementById('proTelemetryStrip');
+      if (ptHide) ptHide.classList.add('hidden');
       this.elMachBar.classList.add('hidden');
       if (this.elGuideCard) this.elGuideCard.classList.add('hidden');
       this.elDeck.classList.add('hidden');
@@ -2407,6 +2413,29 @@
       this.elCable.innerHTML = `${(st.r / 11).toFixed(1)}<small>m</small>`;
       this.elStressBar.style.width = `${clamp(st.tensionRatio * 100, 0, 100).toFixed(1)}%`;
       this.syncMachineryUI();
+
+      // Update Professional Telemetry Strip
+      const elScore = document.getElementById('hudScore');
+      if (elScore) {
+        const oreCount = st.ores ? st.ores.length : 0;
+        const rots = Math.abs(st.totalAngle || st.angle || 0) / (Math.PI * 2);
+        const acts = st.activationCount || 0;
+        const objPct = st.objectives.length > 0 ? Math.round((Math.min(st.objectiveIndex, st.objectives.length) / st.objectives.length) * 100) : 0;
+        const scoreVal = Math.round(st.objectiveIndex * 250 + oreCount * 10 + (st.peakG || 0) * 40);
+        elScore.textContent = String(scoreVal);
+        const elOre = document.getElementById('hudOreCount');
+        if (elOre) elOre.textContent = String(oreCount);
+        const elRot = document.getElementById('hudRotations');
+        if (elRot) elRot.textContent = rots.toFixed(1);
+        const elAct = document.getElementById('hudActivators');
+        if (elAct) elAct.textContent = String(acts);
+        const elBelt = document.getElementById('hudBeltDir');
+        if (elBelt) elBelt.textContent = (st.beltDirs && st.beltDirs.upperIn < 0) ? '◂ REV' : 'FWD ▸';
+        const elSepPct = document.getElementById('hudSepPct');
+        if (elSepPct) elSepPct.textContent = `${objPct}%`;
+        const elSepBar = document.getElementById('hudSepBar');
+        if (elSepBar) elSepBar.style.width = `${objPct}%`;
+      }
 
       if (this.bannerTimer > 0) {
         this.bannerTimer -= dt;
